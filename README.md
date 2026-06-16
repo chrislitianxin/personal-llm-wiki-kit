@@ -1,0 +1,94 @@
+# personal-llm-wiki-kit
+
+A portable bundle of the wiki skills + nightly cron + schema template for
+running a personal LLM wiki à la Andrej Karpathy's pattern — a
+synthesis-over-sources knowledge base maintained by Claude, citing back to
+your existing docs/Slack/PRs.
+
+This is **one engineer's working setup**, packaged to share. Shape > content:
+the schema is yours, the Configuration block is what you replace.
+
+## What's in here
+
+| Piece | Purpose | Trigger |
+|---|---|---|
+| `skills/wiki-bootstrap/` | Stand up a brand-new wiki from scratch in an empty dir; idempotent BFS over the page link graph | `/wiki-bootstrap` |
+| `skills/wiki-ingest/` | Take a single source (Confluence, Drive, local file, pasted text) → snapshot + propagate to touched pages | `/wiki-ingest <url>` |
+| `skills/wiki-query/` | Answer a question grounded in the wiki, sensitivity-aware; routes "what should I work on" to the auto-regenerated `now.md` priority brief | `/wiki-query <q>` |
+| `skills/wiki-inbox/` | Triage the nightly cron's overnight output item-by-item | `/wiki-inbox` |
+| `scheduled-tasks/wiki-nightly/` | The cron job — Slack distill + announcement sweep + PR ingest + drift check + calendar lookahead | runs at 04:09 weekdays |
+| `templates/CLAUDE.md.tmpl` | The wiki schema itself — hard rules, page templates, workflows. Replaces the wiki's "constitution" | one-time copy + edit |
+| `scripts/lint.py` | Close-out validator — broken `../sources` links, dangling `[[wikilinks]]`, bad frontmatter enums, index drift. Wire into every write op (CLAUDE.md "Maintenance hygiene") | `python3 scripts/lint.py` |
+
+## How the pieces fit
+
+```
+                       ┌─────────────────────────────────────────┐
+                       │  YOUR WIKI ROOT (e.g. ~/dev/team/wiki/)  │
+                       │  ┌────────────────────────────────────┐ │
+                       │  │ CLAUDE.md   (schema — from .tmpl)  │ │
+                       │  │ index.md    (catalog)              │ │
+                       │  │ log.md      (append-only)          │ │
+                       │  │ now.md      (auto priority brief)  │ │
+                       │  │ inbox.md    (cron writes; you tri.)│ │
+                       │  │ wiki/       (projects/repos/...)   │ │
+                       │  │ sources/    (immutable inputs)     │ │
+                       │  └────────────────────────────────────┘ │
+                       └─────────────────────────────────────────┘
+                              ▲           ▲           ▲           ▲
+                              │           │           │           │
+                  wiki-bootstrap    wiki-ingest   wiki-query    wiki-inbox
+                  (greenfield)      (one source)  (read/ans.)   (cron triage)
+                                                                       ▲
+                                                                       │
+                                                              wiki-nightly cron
+                                                              (writes inbox.md)
+```
+
+**Reading flow**: query → wiki-query (and "what should I work on" → the
+auto-regenerated `now.md` priority brief). **Writing flow**: external source arrives →
+wiki-ingest. **Daily rhythm**: cron runs overnight → you triage with
+wiki-inbox in the morning. **First time only**: wiki-bootstrap to stand it up.
+
+## Quick start
+
+See [INSTALL.md](INSTALL.md). TL;DR:
+1. Pick a `$WIKI_ROOT` directory.
+2. Copy skills + scheduled-task into Claude Code's config dirs.
+3. Copy `templates/CLAUDE.md.tmpl` → `$WIKI_ROOT/CLAUDE.md` and replace the
+   Configuration block with your own.
+4. Run `/wiki-bootstrap` pointed at your existing docs to seed.
+
+> **Optional — smarter search (QMD):** for a large `sources/` corpus, the kit integrates
+> [QMD](https://github.com/tobi/qmd) (local hybrid BM25 + vector + LLM-rerank, exposed as an
+> MCP server) as a semantic search layer over `sources/`. It makes `wiki-query`'s source
+> drill-down far better than grep and sidesteps the symlink gotcha. Fully optional — the
+> skills fall back to `grep -R`. See INSTALL.md "Optional: QMD semantic search".
+
+> **Configuration shortcut:** `templates/CLAUDE.md.tmpl` keeps an example
+> Configuration block (pods, channels, repos, manager structure) inside a
+> `<details>` block near the bottom — names are placeholders
+> (`<PERSON_NAME>` / etc.) and the structure is a generic example org shape
+> (a multi-pod org, parallel manager tracks, channel list, repo list). Use it
+> as a skeleton: swap in your own org's pods, channels, repos, and the real
+> names for your team, swap channel IDs / your own Slack ID + name, then
+> delete the `<details>` wrapper. ~10 min vs. rebuilding.
+
+## Architecture notes
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the design choices that make this
+work: idempotency model (log-tail, no extra state files), sensitivity gating
+(ADR-002 hard rules #5 + #6), source-drift detection (ADR-003), and the
+impact-filtered announcement sweep (ADR-006). Worth reading before you change
+anything.
+
+## Provenance
+
+Built and battle-tested in a real personal work wiki over months of daily use.
+Several skills + the schema went through iterative refinement under real
+deadline pressure; the cron's idempotency model and the inbox-triage discipline
+are the bits that survived contact with real use.
+
+## License
+
+Personal share — treat as MIT-equivalent for your own use.

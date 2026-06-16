@@ -1,0 +1,464 @@
+<!--
+schema_version: 1 (per ADR-005). Bump when adding a non-trivial new field to any
+page template. Existing pages without the new field still validate.
+-->
+
+# Wiki — operational manual
+
+This is <YOUR_NAME>'s LLM-maintained knowledge base for <YOUR_TEAM>'s work. The pattern
+is described in the LLM Wiki idea by Andrej Karpathy (see [[meta]] for the spec).
+This file is the schema: it tells you how the wiki is organized, what page formats
+look like, and what to do for each operation.
+
+You (the LLM) own the `wiki/` directory entirely. The user reads it; you write it.
+Treat `sources/` as immutable input.
+
+## Layout
+
+```
+<WIKI_ROOT>/
+├── CLAUDE.md          this file
+├── index.md           catalog of all wiki pages — read FIRST when answering queries
+├── log.md             append-only ops log
+├── now.md             auto-regenerated priority brief — the "orient me" answer (see Brief workflow)
+│
+├── sources/           immutable inputs — read-only
+│   ├── docs/          symlink → <DOCS_ROOT> (PRDs/TDDs/designs)
+│   ├── prs/           PR bodies + reviews, dated snapshots
+│   ├── confluence/    mirrored Confluence pages via Atlassian MCP
+│   ├── jira/          ticket snapshots
+│   ├── meetings/      transcripts/notes the user drops in
+│   └── articles/      web-clipped articles
+│
+└── wiki/              LLM-owned synthesis
+    ├── projects/      one page per active or past project (mirrors docs/<name>)
+    ├── repos/         one page per repo (<backend-repo>, <frontend-repo>, <gateway-repo>,
+    │                  <mcp-repo>, <web-repo> — and any new ones)
+    ├── concepts/      cross-project concepts (<product>-architecture, sse-events,
+    │                  <concept-slug>, <project-slug>, ORE, etc.)
+    ├── people/        rich profiles for ~20 regular collaborators
+    └── decisions/     dated ADRs synthesized from threads/PRs/docs
+```
+
+## Hard rules
+
+1. **Never store raw Slack threads.** Slack is distilled-only — extract
+   learnings into `people/`, `projects/`, `decisions/` pages and discard the
+   raw text. Privacy + signal-to-noise.
+2. **Sources are immutable.** Read freely; never write into `sources/`.
+3. **Every claim has a link.** Body text references either a source
+   (`[<project-slug>/tdd.md](../sources/docs/<project-slug>/tdd.md)`) or another
+   wiki page (`[[<project-slug>]]`). No floating facts.
+4. **Update `index.md` and `log.md` on every operation.** No exceptions.
+5. **People allowlist is enforced.** Only create `people/<handle>.md` for names
+   the user has explicitly added to `people/allowlist.md`. Don't auto-create
+   for anyone who shows up in Slack.
+6. **Sensitivity-aware querying** (per ADR-002). Pages have a `sensitivity:`
+   frontmatter field (`high | medium | low`). When answering a query, do NOT
+   include verbatim text from `Politics / nav notes`, `Relationship`, or
+   `Recent decisions they pushed for` sections of any `wiki/people/<handle>.md`
+   page UNLESS:
+   - the user's query explicitly names that person ("tell me about <PERSON_NAME> before
+     this meeting"), OR
+   - the user explicitly asks for politics/relationship context.
+
+   For `sensitivity: high` pages, summarize at higher abstraction by default.
+   Cite the page (`[[<person-handle>]]`) so the user can drill in directly. NEVER
+   quote politics-section text into a shared artifact (PR description, Slack
+   draft, doc) without explicit confirmation. Default sensitivity for
+   `wiki/people/*.md` is `high`. Decisions involving people default to
+   `medium`; pure-technical ADRs may use `low`.
+
+## Page formats
+
+### Meta-description (all pages)
+
+Every content page has a one-line `>` blockquote directly under the H1: present-tense essence + lifecycle state, ≤ ~30 words, grounded in the body (no new claims). It is what `wiki-query` reads to pick candidate pages, and it is the source of the page's one-line gloss in `index.md`. People pages use a neutral role/pod line only — never politics or relationship content (per the sensitivity rules above).
+
+Example (project): `> Shipped 2026-03; enriched campaign pacing recommendations — the user-facing surface of [[<project-slug>]].`
+
+### `wiki/projects/<slug>.md`
+
+```markdown
+---
+slug: <project-slug>
+status: in-development           # planning | in-development | shipped | paused | archived
+owner: <YOUR_NAME>
+team: <YOUR_PRODUCT>
+started: 2025-11
+shipped:
+related_repos: [<backend-repo>, <frontend-repo>, <gateway-repo>]
+related_concepts: [<concept-slug>, sse-events]
+sources:
+  - sources/docs/<project-slug>/PRD.md
+  - sources/docs/<project-slug>/TDD.md
+updated: 2026-05-25
+---
+
+# <Project Slug>
+
+> One-line meta-description: essence + status. E.g. "In-development; LLM reasoning layer over the <project-slug> service for actionable pacing recommendations."
+
+## What it is
+2-3 sentences. The user-facing pitch, not the implementation.
+
+## Status
+Where it is right now. One paragraph.
+
+## Scope
+- Bullet list of what's in/out
+- Reference [[other-projects]] when scope intersects
+
+## Key decisions
+- 2026-05-12: chose staged rollout over big-bang — see [[2026-05-12-<project-slug>-rollout-staged]]
+- ...
+
+## Open questions
+- ...
+
+## People
+- [[<person-handle>]] (PM)
+- [[<person2-handle>]] (eng lead)
+
+## Sources
+Links to PRDs/TDDs/design docs in sources/.
+```
+
+### `wiki/repos/<repo-name>.md`
+
+```markdown
+---
+repo: <backend-repo>
+language: python
+purpose: <YOUR_PRODUCT> backend — LLM orchestration, agent loop, tool execution
+related_projects: [<project-slug>, <project-slug>, <project-slug>, <project-slug>]
+worktrees: [<backend-repo>, <backend-repo>-<project-slug>, <backend-repo>-<project-slug>]
+updated: 2026-05-25
+---
+
+# <backend-repo>
+
+> One-line meta-description: what the repo owns. E.g. "<YOUR_PRODUCT> backend (FastAPI): agent loop, tools, SSE stream."
+
+## Purpose
+One paragraph. Why this repo exists, what it owns.
+
+## Where it fits
+How it connects to the other <YOUR_PRODUCT> repos. Reference [[<frontend-repo>]], [[<gateway-repo>]], [[<web-repo>]].
+
+## Key surfaces
+- `/chat` endpoint — used by [[<frontend-repo>]]
+- Agent loop — see [[<product>-architecture]]
+- Tool registry — see [[<mcp-repo>]]
+
+## Active branches / worktrees
+Only list ones the user is currently working on.
+
+## Recent activity
+1-3 bullets — major changes in the last few weeks. Don't list every commit.
+```
+
+### `wiki/concepts/<slug>.md`
+
+```markdown
+---
+slug: <concept-slug>
+type: concept
+related_projects: [<project-slug>, <project-slug>, <project-slug>]
+related_repos: [<backend-repo>, <frontend-repo>]
+updated: 2026-05-25
+---
+
+# <Concept Slug>
+
+> One-line meta-description: the concept in a sentence. E.g. "The FE↔BE event contract (V8): SSE wire + OR persistence."
+
+## What it is
+The thing being described. Plain English first, jargon second.
+
+## Why it matters
+Why this is a load-bearing concept in <YOUR_PRODUCT>.
+
+## Key files / surfaces
+- `[backend-analysis.md](../sources/docs/backend-analysis.md)` for the spec
+
+## See also
+[[<project-slug>]], [[<project-slug>]]
+```
+
+### `wiki/people/<slack-handle>.md`
+
+```markdown
+---
+slack_id: <SLACK_ID>
+handle: <person-handle>
+name: <PERSON_NAME>
+aka: [<PERSON_NAME>, <PERSON_NAME>]    # other names this person goes by — important when same person appears with multiple names across Jira/Slack/Calendar
+role: PM, <YOUR_PRODUCT> platform
+team: <YOUR_PRODUCT>
+language: en
+relationship_tier: friendly-collaborator    # close-ally | friendly-collaborator | cordial | watch
+last_interaction: 2026-05-24
+updated: 2026-05-25
+---
+
+# <PERSON_NAME> — PM, <YOUR_PRODUCT> platform
+
+> One-line meta-description: NEUTRAL role/pod only — no politics/relationship. E.g. "Senior PM on <YOUR_PRODUCT> platform; owns <project-slug>."
+
+## Style & tone
+How they communicate. Length preferences, greetings, emoji use, formality,
+directness. Examples: "prefers short replies, greets with 'hey', uses 👍 and 🙏".
+
+## Relationship
+The narrative — how close, how often, dynamics, friction history. Be honest;
+this is for the user's eyes only.
+
+## Current threads
+- [[<project-slug>]] — what's active
+- [[<project-slug>]] — what's recent
+
+## Politics / nav notes
+Who they're aligned with, what they're sensitive about, how to broach hard topics.
+This is the differentiator from a flat contact list.
+
+## Recent decisions they pushed for
+- [[2026-05-12-<project-slug>-rollout-staged]]: argued for staged rollout
+```
+
+Also maintain `wiki/people/contacts.jsonl` — one line per person, for fast
+machine-readable lookup. Same shape as the `/slacker` skill uses (slack_id,
+name, role, relationship, lang, tone, topics, corrections, updated).
+
+### `wiki/decisions/<YYYY-MM-DD>-<slug>.md`
+
+```markdown
+---
+date: 2026-05-12
+slug: <project-slug>-rollout-staged
+projects: [<project-slug>]
+people: [<person-handle>, <person2-handle>, <YOUR_NAME>]
+sources:
+  - "Slack: distilled 2026-05-12 from #<your-channel>"
+  - sources/docs/<project-slug>/TDD-phase2.md
+updated: 2026-05-12
+---
+
+# Staged rollout for <Project Slug> v2
+
+> One-line meta-description: the decision + date in a sentence. E.g. "2026-05-12: staged rollout chosen over big-bang for <project-slug> v2."
+
+## Decision
+One sentence. The decision itself.
+
+## Context
+What was being decided and why now.
+
+## Options considered
+- A: ...
+- B: ...
+
+## Why this option
+The reasoning, including who pushed which way.
+
+## Consequences
+What follows from this — open work, watch-outs, what could go wrong.
+```
+
+## Workflows
+
+### Ingest (a new source dropped into `sources/`)
+
+1. Read the source.
+2. Identify which entities it touches: projects, repos, concepts, people, decisions.
+3. For each touched page:
+   - If page exists: update — append/revise sections, refresh `updated:`.
+   - If page doesn't exist: create from the template above.
+4. Add or update the entry in `index.md`.
+5. Append to `log.md`: `## [YYYY-MM-DD] ingest | <source name>` plus a 1-2 line summary of what changed.
+6. Surface to the user: "ingested X, touched pages [A, B, C], any of these need review?"
+
+### Distill (Slack pass — never store raw)
+
+This is the nightly job. See `scheduled-tasks/wiki-nightly/` (if configured).
+
+1. Pull from Slack channels matching `*<product>*` + DMs + @-mentions of the user
+   over the configured window (default: last 24h).
+2. For each thread, ask: did something happen here worth remembering?
+   - A decision (small or large) → write/update `decisions/<date>-<slug>.md`
+   - Project status / blocker → update `projects/<slug>.md` Status section
+   - Style / relationship signal → update `people/<handle>.md` (only if on allowlist)
+3. **Discard raw text after distillation.** Do not write to `sources/slack/`.
+4. Append to `log.md`: `## [YYYY-MM-DD] distill | slack-pass | <N> threads scanned, <M> pages updated`.
+5. Morning summary file: write a short `wiki/inbox.md` overwriting yesterday's,
+   so the user can scan what was learned overnight.
+
+### Query (user asks a question)
+
+1. Read `index.md` first — it's the catalog.
+2. Identify candidate pages (projects, concepts, people, decisions). Read them.
+3. If the answer requires a source-level detail, drill into `sources/`.
+4. Answer with citations: `[[project]]`, `[[person]]`, `[source.md](path)`.
+5. If the answer is itself valuable synthesis (a comparison, a timeline, an analysis),
+   offer to file it back as a new page — comparisons go in `wiki/concepts/`,
+   timelines in `wiki/decisions/` or `wiki/projects/`.
+6. Append to `log.md`: `## [YYYY-MM-DD] query | <one-line question>`.
+
+### Brief (regenerate `now.md` — the "orient me" answer)
+
+`now.md` (wiki root) is the auto-regenerating answer to the most-repeated query shape:
+"what should I work on / what am I working on / what to focus on". It is a **priorities
+lens only** — Top priority → Co-priority → Active design docs → Tripwires → What's NOT
+competing → Adjacent → Method. It **links to** `inbox.md` (and any followups file), never
+duplicates their lists. It is **auto-generated and overwrite-only — never hand-edited**;
+the derivation below is the source of truth, the file is disposable. (This supersedes the
+older practice of keeping point-in-time `wiki/meta/priorities-*.md` snapshots by hand.)
+
+**Freshness check (run first; callers regenerate only if STALE):** read `now.md` frontmatter
+(`generated:`, `contributing_pages:`, `staleness_ttl_hours:`). Mark STALE if ANY of: (a) now
+− `generated` > `staleness_ttl_hours` (default 48); (b) any `contributing_pages` page's
+`updated:` (or file mtime) is newer than `generated:`; (c) `log.md` has new entries touching
+a contributing page since `generated:`. FRESH → use the cached file as-is. STALE → regenerate.
+
+**Derivation (incremental — do NOT re-rank every project from scratch):**
+1. **Anchor** on the current `now.md`, else the newest `wiki/meta/priorities-*.md` (if any).
+2. **Collect deltas** since the anchor's `generated:`/`snapshot_date`: newer
+   `wiki/decisions/*.md` (esp. staffing/focus shifts); `wiki/projects/*.md` with
+   `status ∈ {in-development, planning}` whose `updated:` is newer (read Status +
+   Open-questions); new `log.md` entries touching those projects; `inbox.md` Watch /
+   open-decision items; optional calendar lookahead (next 7d, prep-needed) for "imminent
+   syncs". Omit calendar if the MCP is unavailable.
+3. **Rank (narrative-aware — frontmatter alone is insufficient; `owner:` is freeform and
+   misses team-owned projects the user leads):** candidates = active projects the user is
+   involved in (`owner:` is the user OR they're named lead/contributor in People/Status —
+   do NOT filter on `owner:` alone). Order by (a) explicit focus/staffing signals in
+   Status/decisions ("moved full-time onto", "top priority", "off the X tail") —
+   authoritative; then (b) dependency weight (a project that gates another active project
+   ranks up); then (c) recency as tiebreaker.
+4. **Write** `now.md`: refresh frontmatter (`generated:` = now; `inputs_as_of:` = the
+   freshness of the inputs you actually read; `contributing_pages:` = the pages used). If the
+   underlying pages are themselves stale (no recent nightly), say so in `## Method` —
+   `now.md` freshness ≠ input freshness; never hide that.
+5. Append to `log.md`: `## [YYYY-MM-DD] brief | regenerated (<on-read|nightly>), top=<slug>`.
+
+### Lint (health-check, run on-demand)
+
+Walk the wiki and report:
+- Contradictions between pages (e.g., one says "shipped", another says "in-development")
+- Stale `updated:` frontmatter (>30 days, no new sources touching it — flag for archive?)
+- Orphan pages (no inbound `[[links]]`)
+- Concepts mentioned in 3+ pages without their own page
+- Missing cross-references (page mentions a project but doesn't link it)
+- Data gaps the user could fill with a web search or by dropping a source
+
+Report; don't auto-fix. Let the user decide.
+
+## Naming and linking
+
+- Page slugs are lowercase kebab-case. Match the existing `docs/<folder>` name
+  when one exists.
+- Internal links: `[[page-slug]]`. Resolves via Obsidian's wikilink convention.
+- Source links: relative path from the wiki page, e.g. `[TDD](../sources/docs/<project-slug>/TDD.md)`.
+- Don't shorten dates. Always `YYYY-MM-DD`.
+
+## `log.md` entry format
+
+Every entry starts with `## [YYYY-MM-DD] <kind> | <subject>` so `grep "^## \["
+log.md | tail -10` gives a clean timeline.
+
+Kinds: `ingest`, `distill`, `query`, `brief`, `lint`, `manual-edit`.
+
+## People allowlist
+
+`wiki/people/allowlist.md` is the source of truth for who gets a page. Format
+is one Markdown bullet per person:
+
+```
+- <SLACK_ID> <person-handle> "<PERSON_NAME>" — PM, <YOUR_PRODUCT> platform
+```
+
+Do not create `people/<handle>.md` for anyone not on this list. If the nightly
+Slack pass surfaces a not-yet-allowlisted person mentioned 3+ times, add them
+to `wiki/inbox.md` as a suggestion for the user.
+
+## Configuration
+
+> **REPLACE BEFORE USE.** The block below is the *example* configuration from the
+> reference wiki (<YOUR_NAME> / <YOUR_ORG> <YOUR_PRODUCT> team). Replace every field with your
+> own. Keep the *shape* (user → team structure → channels → repos → cadence) —
+> this is what the skills key off when they scope Slack passes, PR scans, and
+> people-allowlist decisions.
+
+- **User**: <YOUR_NAME> / Slack ID `<your-slack-id>`. <YOUR_ROLE>.
+  People-manager: <MANAGER_NAME>. Skip-level: <SKIP_NAME>.
+- **Team structure** (as of <YYYY-MM-DD> — see [[<product>-team-structure]]):
+  - **<Pod / sub-team 1>** — <scope>
+  - **<Pod / sub-team 2>** — <scope> _(user is here)_
+  - **<Pod / sub-team 3>** — <scope>
+- **Slack channels**: distill from channels matching `*<product>*` + user's DMs + threads where user is @-mentioned.
+- **Announcement sweep** (per ADR-006, impact-filtered): `#<your-channel>`, `#<your-channel>`, ... — surface only what matches the user's repos/projects/team + high-impact vocabulary; never raw-distill.
+- **Calendar lookahead** (per ADR-006): next 7 days, meetings needing prep only.
+- **Repos in scope**: <repo1>, <repo2>, ... — order = ingest priority for PR scans.
+- **Default cadence**: on-demand ingest + nightly distill at ~04:00 local.
+
+<details>
+<summary>Reference: example Configuration block (anonymized — for shape reference; delete after replacing)</summary>
+
+> _All coworker names below are illustrative placeholders, not real people._
+> _Showing the shape only — adjust the structure to match your own team._
+
+- **User**: <YOUR_NAME> / Slack ID `<your-slack-id>`. Engineer in the **<pod-a>** under Engineering Lead <PERSON_NAME>. People-manager: **<MANAGER_NAME>** (EM, platform side). Skip-level: **<SKIP_NAME>** (Senior EM), who is also a close hands-on collaborator on <pod-a> work.
+- **<YOUR_PRODUCT> team structure** (as of 2026-05-22 — see [[<product>-team-structure]]):
+  - **Two parallel manager tracks**: <MANAGER_NAME> (EM, platform engineers across all pods) reports to <SKIP_NAME>; <PERSON_NAME> (Mgr II, DS/ML across all pods) reports to <PERSON_NAME> (DS head).
+  - **<pod-c>** — tool coverage, ops readiness, eval quality, artifact gen
+  - **<pod-a>** (Lead <PERSON_NAME>) — <pod-a scope> — _<YOUR_NAME> is here_
+  - **<pod-b>** (Lead <PERSON_NAME>) — <pod-b scope>
+- **Slack channels**: distill from channels matching `*<product>*` + user's DMs + threads where user is @-mentioned.
+- **Announcement sweep** (impact-filtered): `#<your-channel>`, `#<your-channel>`, `#<your-channel>`, `#<your-channel>`, `#<your-channel>`, `#<your-channel>`, `#<your-channel>`, `#<your-channel>`, `#<your-channel>`.
+- **Repos in scope**: <backend-repo>, <frontend-repo>, <gateway-repo>, <mcp-repo>, <web-repo>. Order = ingest priority for PR scans.
+
+</details>
+
+## Publishing design docs to Confluence
+
+When the user asks to **publish a design doc / TDD to Confluence**, use the cached
+<YOUR_ORG> SDD template — do NOT invent a structure or copy an arbitrary existing page:
+
+- **Template (cached):** `<DOCS_ROOT>/_templates/software-design-doc.confluence-template.md`
+  — faithful copy of the canonical Confluence "Software Design Document - Template"
+  (<YOUR_SPACE> space, page `<page-id>`, the one the TDRC review process points to). Cached 2026-06-02.
+- **Convention:** Confluence publishing → fill THIS template. **Local specs → keep the existing
+  lighter format** (e.g. `docs/<project>/specs/*`); do not impose the heavy SDD template locally.
+- **Hard rules from the template:** don't delete sections (write "N/A" + why); get PRE-approved by
+  team eng + requirement owner before TDRC review; author Drawio (architecture) + Mermaid (sequence)
+  diagrams in the Confluence editor; populate the Approvers table (Platform SRE for web infra/new
+  gems, FIN for FE infra/new npm packages, cross-team EM, Bidder lead, DS lead).
+- **Publish mechanically** via the Atlassian MCP `createConfluencePage` with `contentFormat: markdown`
+  (it converts to storage format); resolve `@Name` placeholders to real accounts and `[Status: …]`
+  to native lozenges. Re-pull the source page periodically — the template can change upstream.
+
+## Maintenance hygiene (applies to every skill — they all read this file FIRST)
+
+Rules that prevent the mechanical failures that recur when an LLM maintains a wiki
+(broken `../sources` links, dangling `[[wikilinks]]`, bad frontmatter enums, index drift):
+
+1. **Validate before finishing any write operation** (ingest / distill / inbox / bootstrap /
+   manual-edit). Run `python3 <WIKI_ROOT>/scripts/lint.py` and fix anything it reports — it checks
+   that `../sources` links and `[[wikilinks]]` resolve, `status` / `relationship_tier` enums are
+   valid, and `index.md` covers every page. Exit 0 = clean. This is the close-out gate.
+2. **Searching `sources/` — follow symlinks.** `sources/docs/` is a symlink to `<DOCS_ROOT>`.
+   Use `grep -R` (capital R) or hit the target directly; **`grep -r` / bare `find` silently skip
+   symlinked subtrees** and produce false "not found" results. **Better: if the optional QMD search
+   layer is set up (see INSTALL.md "Optional: QMD semantic search"), use its `query` MCP tool.**
+3. **Refresh the QMD index after adding/changing anything under `sources/`** (if QMD is in use):
+   `qmd update && qmd embed` (incremental — only new/changed docs re-embed). The nightly cron should
+   run this at close-out alongside `lint.py`. QMD is an optional accelerator, never a hard dependency.
+
+Owner convention: **the wiki owner has no `people/` page by design** — refer to the owner as plain
+text, never `[[owner-handle]]`. (`lint.py` flags live owner-links unless you pass `--owner`.)
+
+## Co-evolution
+
+This schema is not final. When the user finds a workflow that helps or a page
+shape that doesn't fit, update this file. Note the change in `log.md` as a
+`manual-edit` entry.

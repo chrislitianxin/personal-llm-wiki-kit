@@ -1,0 +1,156 @@
+# ARCHITECTURE — personal-llm-wiki-kit
+
+Design notes for the pieces that aren't obvious from reading the SKILL.md
+files. Read this before you fork the system or change the schema.
+
+## The core idea (Karpathy's pattern)
+
+A personal LLM wiki is a **synthesis layer** over raw sources (PRDs, TDDs,
+design docs, Slack threads, PRs). You never edit it directly; an LLM
+maintains it for you, citing back to the sources. Sources are immutable;
+synthesis is mutable. Queries hit the synthesis first, drill to sources only
+when needed.
+
+Three hard guarantees the schema enforces (see `CLAUDE.md.tmpl` § Hard rules):
+
+1. **Slack is distill-only.** Never store raw thread text. Extract learnings
+   into people/projects/decisions pages, discard the raw. Privacy +
+   signal-to-noise.
+2. **Sources are immutable.** Read freely; never write into `sources/`.
+3. **Every claim has a link.** Body text references either a source file or
+   another wiki page via `[[wikilink]]`. No floating facts.
+
+These are the discipline that keeps the wiki from rotting into LLM-generated
+slop.
+
+## Page taxonomy
+
+Five canonical page types — each has a frontmatter template in `CLAUDE.md.tmpl`:
+
+- **`wiki/projects/<slug>.md`** — one per active or past project
+- **`wiki/repos/<repo-name>.md`** — one per repo
+- **`wiki/concepts/<slug>.md`** — cross-project ideas (architecture, patterns,
+  protocols)
+- **`wiki/people/<slack-handle>.md`** — rich profiles for ~20 regular
+  collaborators, **gated by an allowlist** (hard rule #5)
+- **`wiki/decisions/<YYYY-MM-DD>-<slug>.md`** — dated ADRs synthesized from
+  threads/PRs/docs
+
+The page link graph (Obsidian `[[wikilink]]` style) is what `wiki-bootstrap`'s
+BFS traversal uses to expand the wiki from a seed set.
+
+## Idempotency model (no state files)
+
+The cron and skills are **idempotent without a state DB**. They reconstruct
+"what's already been done" by reading the last 30 days of `log.md` on each
+run:
+
+```
+## [YYYY-MM-DD] distill | nightly | ...
+Processed Slack thread timestamps: ts1, ts2, ...
+Processed PR numbers: repo#num, repo#num, ...
+```
+
+Build `seen_slack_ts` and `seen_pr_ids` sets in memory, skip anything in
+them. No state file means no state-file rot, no migration story, no race
+conditions. ADR-001 in the reference wiki captures this design.
+
+## Sensitivity model (hard rule #6, ADR-002)
+
+People pages have a `sensitivity:` frontmatter field (`high | medium | low`).
+Default for `wiki/people/*.md` is `high`. When `/wiki-query` answers a
+question, it gates politics/relationship text per the user's intent:
+
+- If the query *explicitly names the person*: include politics/relationship text.
+- If the query is generic ("what's happening in <pod>"): summarize at higher
+  abstraction, cite the page, don't quote politics text.
+
+**Never** quote politics-section text into a shared artifact (PR description,
+Slack draft, external doc) without explicit user confirmation.
+
+This is the thing that makes the wiki safe to use as a working tool — the
+LLM has the context, but it doesn't leak it.
+
+## Source-drift detection (ADR-003)
+
+`.wiki-source-hashes.json` keys `page | source` → sha256 + mtime + last-hashed-at.
+The cron's drift check fires when a source file's hash changes but the
+referencing wiki page wasn't touched. Surfaces via `/wiki-inbox` as
+"sources changed — re-distill the page, mark reviewed, or defer?"
+
+Why this matters: docs evolve. Without drift detection, the wiki silently
+goes stale.
+
+## Impact-filtered announcement sweep (ADR-006)
+
+The cron scans announcement channels (engineering-change-monitoring,
+platform-announcements, etc.) but **only surfaces items matching the user's
+repos/projects/pod + high-impact vocabulary**. The Configuration block in
+`CLAUDE.md` defines the filter dictionary. Without this gate, the inbox
+becomes noise.
+
+## People allowlist (hard rule #5)
+
+`wiki/people/allowlist.md` is the source of truth for who gets a page. The
+LLM **must not** auto-create `wiki/people/<handle>.md` for handles not on
+this list, even if they appear in Slack passes 10 times. New names
+mentioned 3+ times get auto-appended to a Candidates section; promotion to
+Active is a manual decision via `/wiki-inbox` triage.
+
+Why: privacy + signal control. You decide who's worth tracking, not the LLM.
+
+## Cron-mode permission hazard
+
+The wiki-nightly cron is a Claude Code scheduled task. The `permissionMode`
+field in the task config is the only thing that prevents the cron from
+silently hanging:
+
+- `null` (default if you create via MCP): cron blocks on the first
+  unapproved tool call. `lastRunAt` updates but no work happens. Silent fail.
+- `"acceptEdits"`: auto-approves Write/Edit; other tools still prompt.
+  Works for the slack-update task but not the broader nightly.
+- `"bypassPermissions"`: works. **This is what the nightly needs.**
+
+The MCP `create_scheduled_task` / `update_scheduled_task` tools don't expose
+`permissionMode` as a parameter — you set it via the desktop UI, or edit the
+JSON directly at
+`~/Library/Application Support/Claude/claude-code-sessions/<id>/scheduled-tasks.json`.
+
+## What doesn't scale
+
+A few sharp edges worth knowing before you grow the wiki past ~50 pages:
+
+- **Slack distill is single-threaded per nightly.** A wide channel scope
+  (every channel matching your product name + DMs + mentions) is fine for one
+  user; a team-wide multi-user wiki would need a different shape.
+- **The eval set (`wiki/eval/questions.jsonl`)** is hand-curated. Adding
+  ~10 questions covers the most common query shapes; beyond that you need
+  proper eval tooling.
+- **Sensitivity gating is honor-system.** The schema says "don't quote
+  politics text"; the LLM mostly obeys. If you need cryptographic guarantees,
+  this isn't the system.
+- **The bootstrap is BFS** (fan out over the link graph). On a very large
+  corpus, it can run dozens of subagents — costly in token spend. Cap with
+  `budget` if needed.
+
+## Where the design came from
+
+The hard rules and idempotency model crystallized during ~10 days of
+real-world use in the reference wiki (a real personal work wiki, May-June 2026).
+A few specific incidents shaped specific decisions:
+
+- **Hard rule #1 (Slack distill-only)** — written after the first nightly
+  pass started snapshotting raw threads and the corpus exploded.
+- **Hard rule #5 (allowlist)** — written after the LLM auto-created pages
+  for bot accounts and recruiters who showed up in Slack.
+- **Hard rule #6 (sensitivity gating)** — written after a draft Slack reply
+  accidentally surfaced peer-DM politics framing into a public-channel
+  reply suggestion.
+- **Idempotency model (log-tail)** — replaced an earlier `processed.json`
+  state file that went out of sync after a crash mid-run.
+- **`permissionMode: "bypassPermissions"`** — debugged after the cron
+  silently no-op'd for 5 days; root-caused to a null permissionMode default.
+
+If you change any of these, log the change as a `manual-edit` entry and a
+new ADR in `wiki/decisions/`. The system survives because the rules are
+honored, not because they're enforced.
