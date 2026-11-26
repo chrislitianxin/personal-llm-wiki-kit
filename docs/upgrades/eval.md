@@ -1,6 +1,6 @@
 # Upgrade: refresh the eval question set
 
-Verdict: GO on the question set and grading rules. The pre-change baseline on the new questions has not run yet; this doc is updated when it does.
+Verdict: GO. The owner adopted the refreshed set. The baseline on the 8 new questions passed 3 of 8: locate 1/5, since 1/2, volatile 1/1.
 
 ## Idea
 
@@ -27,9 +27,20 @@ The held-out eval (`wiki/eval/questions.jsonl`) had not changed in five months. 
 | Locate targets recorded in the wiki, exact string | 1 of 5 questions fully; 1 more has a secondary path only |
 | Demo-video files mentioned anywhere in the wiki | 0 |
 | Expected cost of a run | about 360K subagent tokens per question |
-| Pre-change baseline on the 8 new questions | pending |
+| Baseline on the 8 new questions | 3/8 pass: locate 1/5, since 1/2, volatile 1/1 |
+| Locate fails that were honest gaps | 4 of 4 (0 wrong paths) |
+| Seeded-page recall on the 8 | 9/10 |
+| Subagent tokens per answer, median | 122K (previous full run: 356K) |
 
-Prediction before any agent runs: locate 1/5. The wiki records where a project's benchmark directory is, but not where its spec doc, test-strategy files, recordings or design artifacts live.
+Prediction before any agent runs: locate 1/5. It held. The wiki records where a project's benchmark directory is, but not where its spec doc, test-strategy files, recordings or design artifacts live.
+
+## Baseline findings
+
+- Every locate fail said the wiki had no record. Two offered a neighbouring document and labelled it a guess. None invented a path.
+- The wiki records where things were posted (a chat thread, a wiki page title) more often than where they are stored (a file path, a doc URL).
+- The "since" question that failed had every event with dates but did not say which PRs were still open. The grading rule now asks for open items explicitly when the key names them.
+- The volatile question passed because the nightly had refreshed PR and CI state that morning, and the answer dated its claim.
+- The run barred the generated locator page so it measures the wiki before that change. The after run uses the same questions without the bar.
 
 ## What was built
 
