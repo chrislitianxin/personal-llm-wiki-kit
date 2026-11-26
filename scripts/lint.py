@@ -10,7 +10,9 @@ CLAUDE.md "Maintenance hygiene") so autonomous passes self-validate.
 Usage:
   python3 scripts/lint.py [--wiki-root /path/to/wiki] [--owner <handle>] [--json]
 
-Exit code 0 = clean, 1 = issues found.
+Exit code 0 = clean, 1 = issues found, 2 = no wiki at the given or discovered root.
+Without --wiki-root, the root is found by walking up from the cwd, then by
+assuming this file sits at <wiki-root>/scripts/lint.py.
 
 Notes:
 - Follows symlinks (sources/docs/ is typically a symlink — the `grep -r` gotcha
@@ -26,13 +28,17 @@ STATUS_ENUM = {"planning", "in-development", "shipped", "paused", "archived"}
 TIER_ENUM = {"close-ally", "friendly-collaborator", "cordial", "watch"}
 PAGE_DIRS = ("projects", "repos", "concepts", "people", "decisions", "meta")
 
+def is_wiki_root(d):
+    return os.path.isdir(os.path.join(d, "wiki")) and os.path.isfile(os.path.join(d, "index.md"))
+
 def find_wiki_root(start):
     cur = os.path.abspath(start)
     while cur != "/":
-        if os.path.isdir(os.path.join(cur, "wiki")) and os.path.isfile(os.path.join(cur, "index.md")):
+        if is_wiki_root(cur):
             return cur
         cur = os.path.dirname(cur)
-    return os.path.abspath(start)
+    installed = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return installed if is_wiki_root(installed) else None
 
 def read(p):
     with open(p, encoding="utf-8", errors="replace") as f:
@@ -80,6 +86,10 @@ def main():
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
     root = args.wiki_root or find_wiki_root(os.getcwd())
+    if not root or not os.path.isdir(os.path.join(root, "wiki")):
+        print(f"error: no wiki found (need wiki/ and index.md); pass --wiki-root. Looked at: {root or os.getcwd()}",
+              file=sys.stderr)
+        return 2
 
     slugs = page_slugs(root)
     handles = allowlisted_handles(root)

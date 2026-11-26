@@ -20,6 +20,8 @@ Usage:
 If omitted, identity placeholders are written and the interview fills them later.
 Prints a JSON summary of {created: [...], skipped: [...], snapshot: <path|null>} to stdout.
 """
+from __future__ import annotations
+
 import argparse
 import json
 import shutil

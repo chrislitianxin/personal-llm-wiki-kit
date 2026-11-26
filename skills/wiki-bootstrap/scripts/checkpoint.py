@@ -32,6 +32,8 @@ report.json (written by the workflow / orchestrator) carries the pass summary:
    processed_sources: [rel-path, ...], flagged: {...}}
 If absent, checkpoint still regenerates index.md (owned wikis), prunes, and logs a minimal entry.
 """
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json

@@ -35,11 +35,18 @@ Edit the **Configuration** block (near the bottom) — replace every
 The reference example config is preserved in a `<details>` block below the
 placeholders for shape reference — delete it once your own block is filled.
 
-Also seed two empty files (the skills expect them):
+Then seed the files the skills expect (`index.md`, `log.md`,
+`wiki/people/allowlist.md`, the source-hash baseline, `.gitignore`, and the
+`sources/` subfolders). `scaffold.py` creates only what is missing and never
+overwrites your `CLAUDE.md`:
 
 ```bash
-touch "$WIKI_ROOT/index.md" "$WIKI_ROOT/log.md"
+python3 skills/wiki-bootstrap/scripts/scaffold.py --target "$WIKI_ROOT" --no-snapshot
 ```
+
+Do not delete the marker comment at the top of `CLAUDE.md`. Without it,
+`/wiki-bootstrap` treats the wiki as someone else's: it seeds nothing, leaves
+`index.md` alone, and stops to ask before writing pages.
 
 And copy the linter into your wiki (the skills' close-out gate references it at
 `$WIKI_ROOT/scripts/lint.py`):
@@ -68,7 +75,7 @@ replace `<WIKI_ROOT>` / `<DOCS_ROOT>` with your actual absolute paths:
 
 ```bash
 for f in ~/.claude/skills/wiki-{ingest,query,inbox,bootstrap}/SKILL.md; do
-  sed -i '' "s|<WIKI_ROOT>|$WIKI_ROOT|g; s|<DOCS_ROOT>|$DOCS_ROOT|g" "$f"
+  sed -i '' "s|<WIKI_ROOT>|$WIKI_ROOT|g; s|<DOCS_ROOT>|$DOCS_ROOT|g; s|<USER_HOME>|$HOME|g" "$f"
 done
 ```
 
