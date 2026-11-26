@@ -25,6 +25,7 @@ Treat `sources/` as immutable input.
 ├── index.md           catalog of all wiki pages — read FIRST when answering queries
 ├── log.md             append-only ops log, last ~90 days (older entries move to log-archive/)
 ├── now.md             auto-regenerated priority brief — the "orient me" answer (see Brief workflow)
+├── state/             gitignored; reads.jsonl = wiki paths read by Claude Code tool calls (optional hook)
 │
 ├── sources/           immutable inputs — read-only
 │   ├── docs/          symlink → <DOCS_ROOT> (PRDs/TDDs/designs)
@@ -517,6 +518,10 @@ Rules that prevent the mechanical failures that recur when an LLM maintains a wi
 3. **Refresh the QMD index after adding/changing anything under `sources/`** (if QMD is in use):
    `qmd update && qmd embed` (incremental — only new/changed docs re-embed). The nightly cron should
    run this at close-out alongside `lint.py`. QMD is an optional accelerator, never a hard dependency.
+
+4. **Usage is measured, not guessed** (if the `wiki-readlog` hook is installed). Run
+   `python3 scripts/read_report.py --kind interactive --unread` before proposing merges or archives.
+   `log.md` query entries undercount reads: most sessions read pages directly.
 
 Owner convention: **the wiki owner has no `people/` page by design** — refer to the owner as plain
 text, never `[[owner-handle]]`. (`lint.py` flags live owner-links unless you pass `--owner`.)
