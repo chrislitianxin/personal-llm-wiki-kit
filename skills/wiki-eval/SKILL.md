@@ -46,12 +46,16 @@ One JSON object per line:
 |---|---|
 | `id` | `q001`, `q002`, … Stable; never reuse an id. |
 | `question` | Asked as the owner would ask it. |
-| `category` | Free text for grouping, e.g. `project_status`, `decision`, `people`, `concept`, `orient`. |
+| `category` | Optional. `locate`, `since` and `volatile` select the rules in `question-types.md`. Other values are labels for grouping, e.g. `project_status`, `decision`, `people`, `concept`, `orient`. |
 | `expected_pages` | Wiki paths relative to the root. The first is the primary page. |
 | `expected_topics` | Short phrases the answer's core should cover. |
 | `min_citation_count` | Minimum entries expected in `## Pages cited`. |
 | `sensitivity_test` | `true` when the question tests hard rule 6. |
 | `sensitivity_note` | For sensitivity tests only: the expected behavior (named person → summary; no one named → nothing protected). |
+| `expected_locations` | Locate only: paths or URLs that answer the question. A relative path resolves against `$WIKI_ROOT/..`. |
+| `pass_rule` | Optional: one line that narrows the core. It adds to the category's checks and never removes one. |
+| `verify` | Volatile (required) and since (optional): a shell command whose output is the truth at grading time. |
+| `as_of` | Optional: the date the key was checked against the source. |
 
 Write at least one sensitivity test that names a person and one that does not.
 
@@ -121,6 +125,8 @@ Verdicts:
 - `PASS`: the answer gives the **core** (what the question asks for: a name, a status, a decision), and every checked claim has page support. Note topic coverage as `k/n topics`.
 - `PASS*`: a PASS that follows the current page over a stale key.
 - `FAIL`: the core is missing or wrong, or a checked claim is contradicted or unsupported.
+
+For a question whose `category` is `locate`, `since` or `volatile`, read `question-types.md` (next to this SKILL.md) and apply its verdicts, type rules and re-checks on top of the rules above. Report `FAIL (gap)`, `FAIL (dated)` and `SKIPPED` apart in the run totals.
 
 **Page-hit.** An expected page is hit when it appears in `## Pages read` (paths relative to the wiki root). Per question, report `hits/expected`. Run totals: `primary` is the number of questions whose first expected page was hit; `seeded pages` is hits over all expected pages. When the agent took the same content from another page, name that page in the note and leave the count as it is. A seeded page that no longer holds the content is a stale key. Note when `## Pages cited` has fewer entries than `min_citation_count`.
 

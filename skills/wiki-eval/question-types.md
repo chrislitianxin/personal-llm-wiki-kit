@@ -1,6 +1,6 @@
 # Eval question types
 
-Grading rules for `wiki/eval/questions.jsonl`. A question with no `category`, or a category not listed below, uses the default rules: the core is the name, status or decision the question asks for, and the key is `expected_topics` plus `expected_pages`.
+Grading rules for `wiki/eval/questions.jsonl`, read by `SKILL.md` Step 3. `templates/questions.jsonl` has one example of each type (q007–q009). A question with no `category`, or a category not listed below, uses the default rules: the core is the name, status or decision the question asks for, and the key is `expected_topics` plus `expected_pages`.
 
 ## Fields
 
@@ -74,13 +74,3 @@ Record the `verify` output, or its error, in the run notes.
   - for every since question, run its `verify` if it has one, else `gh pr view <n> --repo <owner/repo> --json state,mergedAt` for each PR the key names.
 - Before a run, for keys with `as_of` older than 60 days: run `test -e` on locate targets and list every such key for the owner as possibly stale. Do not edit keys during a run.
 - Write each key from the source (repo, tracker, file system), not from the wiki. Draw new questions from logged real requests.
-
-## Examples
-
-Made-up, one per type. Add them to the question template once the eval skill ships one.
-
-```jsonl
-{"id": "q101", "question": "Where's the design doc for the search reranker?", "category": "locate", "expected_pages": ["wiki/projects/search-reranker.md"], "expected_locations": ["docs/search-reranker/design.md", "https://docs.example.com/d/abc123"], "expected_topics": ["design.md in the docs repo", "shared doc link"], "pass_rule": "core = the doc path or URL", "min_citation_count": 1, "sensitivity_test": false, "as_of": "2026-01-15"}
-{"id": "q102", "question": "What changed on the search reranker since 2026-01-01?", "category": "since", "expected_pages": ["wiki/projects/search-reranker.md"], "expected_topics": ["PR 101 merged 2026-01-05", "PR 104 still open", "scoring-model decision 2026-01-09"], "pass_rule": "core = at least two dated events inside the window", "verify": "gh pr view 101 --repo example-org/example-repo --json state,mergedAt; gh pr view 104 --repo example-org/example-repo --json state,mergedAt", "min_citation_count": 1, "sensitivity_test": false, "as_of": "2026-01-15"}
-{"id": "q103", "question": "Is PR 104 merged, and what is its CI state?", "category": "volatile", "expected_pages": ["now.md", "wiki/projects/search-reranker.md"], "expected_topics": ["open", "one failing check"], "verify": "gh pr view 104 --repo example-org/example-repo --json state,mergedAt,statusCheckRollup", "min_citation_count": 1, "sensitivity_test": false, "as_of": "2026-01-15"}
-```

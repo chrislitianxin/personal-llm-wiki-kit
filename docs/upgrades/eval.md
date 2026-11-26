@@ -44,11 +44,11 @@ Prediction before any agent runs: locate 1/5. It held. The wiki records where a 
 
 ## What was built
 
-- `skills/wiki-eval/question-types.md`: fields, verdicts and grading rules for three new question types, with one made-up example of each. The real questions and keys stay in the private wiki.
+- `skills/wiki-eval/question-types.md`: fields, verdicts and grading rules for three new question types, with examples added to `templates/questions.jsonl`. `SKILL.md` Step 3 applies them. The real questions and keys stay in the private wiki.
   - locate passes on the right path or URL, checked with `test -e`. "Not recorded" is `FAIL (gap)`, reported apart from wrong answers, also when the answer offers a labelled guess.
   - since needs dated events inside the window and must say which named items are still open.
   - volatile is graded against a `verify` command run at grading time. Out of date but dated is `FAIL (dated)`; a `verify` that cannot run is `SKIPPED`.
-- In the live install (not in this PR): the eval skill applies these rules and takes `--file` to run a draft question file before the owner adopts it. The kit's eval skill does not read `question-types.md` yet. That needs one line in `skills/wiki-eval/SKILL.md` once the eval-skill port merges.
+- In the live install (not in this PR): the eval skill applies these rules and takes `--file` to run a draft question file before the owner adopts it. 
 
 ## Patches the live wiki needs
 
