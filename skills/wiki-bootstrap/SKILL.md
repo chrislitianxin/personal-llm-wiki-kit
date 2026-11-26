@@ -34,7 +34,7 @@ description: |
 
   WORKS WITH:
     - Reuses wiki-ingest's source-type detection during the scan.
-    - Obeys the reference wiki's conventions: log-tail idempotency (no new state files),
+    - Obeys the reference wiki's conventions: log-tail idempotency (the log is the record; any state file is rebuilt from it),
       source-hash skip, the 5-block skill-description format, and the people-allowlist +
       sensitivity gates (hard rules #5/#6).
     - Invokes the Workflow tool (workflow.js) for the fan-out. Invoking THIS skill is the

@@ -22,6 +22,8 @@ the schema is yours, the Configuration block is what you replace.
 | `templates/CLAUDE.md.tmpl` | The wiki schema itself — hard rules, page templates, workflows. Replaces the wiki's "constitution" | one-time copy + edit |
 | `templates/slack-channels.md.tmpl` | Slack channel rules the nightly scans and appends to (keyword, per-project pattern, backstop IDs, exclusions); lives at `wiki/meta/slack-channels.md` | one-time copy + edit |
 | `scripts/lint.py` | Close-out validator — broken `../sources` links, dangling `[[wikilinks]]`, bad frontmatter enums, index drift, schema-v2 history splits. Wire into every write op (CLAUDE.md "Maintenance hygiene") | `python3 scripts/lint.py` |
+| `scripts/processed_state.py`, `run_tokens.py` | Dedup state file rebuilt from the log, per-run token line. See `docs/upgrades/cost.md` | called by the nightly |
+| `scripts/archive_log.py` | Moves log entries older than 90 days to `log-archive/` | run by hand |
 
 ## How the pieces fit
 

@@ -48,11 +48,12 @@ Do not delete the marker comment at the top of `CLAUDE.md`. Without it,
 `/wiki-bootstrap` handles the wiki as a foreign one. It seeds no files, does
 not regenerate `index.md`, and stops to ask before writing pages.
 
-And copy the linter into your wiki (the skills' close-out gate references it at
-`$WIKI_ROOT/scripts/lint.py`):
+Copy the scripts into your wiki. The skills' close-out gate runs
+`$WIKI_ROOT/scripts/lint.py`; the nightly runs `processed_state.py` and
+`run_tokens.py`; `archive_log.py` is run by hand (see `docs/upgrades/cost.md`).
 
 ```bash
-mkdir -p "$WIKI_ROOT/scripts" && cp scripts/lint.py "$WIKI_ROOT/scripts/"
+mkdir -p "$WIKI_ROOT/scripts" && cp scripts/*.py "$WIKI_ROOT/scripts/"
 ```
 
 Copy the inbox item tracker the nightly uses for "Needs review", and keep its
