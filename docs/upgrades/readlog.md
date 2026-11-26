@@ -109,7 +109,7 @@ Back up `~/.claude/settings.json`, then add this entry to the `hooks.PostToolUse
   "hooks": [
     {
       "type": "command",
-      "command": "~/.claude/hooks/wiki-readlog",
+      "command": "<HOME>/.claude/hooks/wiki-readlog",
       "args": [],
       "timeout": 5
     }
@@ -117,7 +117,7 @@ Back up `~/.claude/settings.json`, then add this entry to the `hooks.PostToolUse
 }
 ```
 
-Use the absolute path to the binary if your Claude Code version does not expand `~` in exec-form hooks. Then read any wiki page in a new session and run:
+Replace `<HOME>` with your home directory: exec-form hooks run without a shell, so `~` and `$HOME` are not expanded. Then read any wiki page in a new session and run:
 
 ```bash
 tail -1 "$WIKI_ROOT/state/reads.jsonl"
