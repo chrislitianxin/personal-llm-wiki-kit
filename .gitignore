@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 *.bak
 scratch/
+# Your own repo config for check_volatile.py; copy from volatile_repos.example.json
+scripts/volatile_repos.json

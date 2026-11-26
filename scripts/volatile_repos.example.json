@@ -1,0 +1,9 @@
+{
+  "owner": "your-github-org",
+  "aliases": {
+    "api": "api-service", "api-service": "api-service",
+    "web": "web", "fe": "frontend", "frontend": "frontend"
+  },
+  "scope_words": ["api", "web", "frontend"],
+  "bare_ranges": [[0, 6000, "api-service"], [6000, 1000000, "web"]]
+}
