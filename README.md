@@ -21,6 +21,7 @@ the schema is yours, the Configuration block is what you replace.
 | `scheduled-tasks/wiki-nightly/` | The cron job — Slack distill + announcement sweep + PR ingest + Drive meeting-notes ingest + drift check + calendar lookahead | runs at 04:09 weekdays |
 | `templates/CLAUDE.md.tmpl` | The wiki schema itself — hard rules, page templates, workflows. Replaces the wiki's "constitution" | one-time copy + edit |
 | `templates/slack-channels.md.tmpl` | Slack channel rules the nightly scans and appends to (keyword, per-project pattern, backstop IDs, exclusions); lives at `wiki/meta/slack-channels.md` | one-time copy + edit |
+| `scripts/build_locators.py` | Generates `wiki/locators.md`: where specs, design docs, claude.ai artifacts, demo recordings, benchmark and test results live. Answers "where is X" with one grep. Config in `locators.config.json` | nightly, or `python3 scripts/build_locators.py` |
 | `scripts/lint.py` | Close-out validator — broken `../sources` links, dangling `[[wikilinks]]`, bad frontmatter enums, index drift, schema-v2 history splits. Wire into every write op (CLAUDE.md "Maintenance hygiene") | `python3 scripts/lint.py` |
 | `scripts/processed_state.py`, `run_tokens.py` | Dedup state file rebuilt from the log, per-run token line. See `docs/upgrades/cost.md` | called by the nightly |
 | `scripts/archive_log.py` | Moves log entries older than 90 days to `log-archive/` | run by hand |

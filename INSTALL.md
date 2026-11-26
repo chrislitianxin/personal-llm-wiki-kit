@@ -67,6 +67,15 @@ printf 'state/inbox-items.json*\n' >> "$WIKI_ROOT/.gitignore"
 To check PR state for short refs like `api#123`, map them in
 `$WIKI_ROOT/state/inbox-config.json`: `{"repos": {"api": "my-org/api-service"}}`.
 
+Optional: the locator registry (`wiki/locators.md`, the Locate workflow). Copy the script and,
+if your recordings or test results live outside `$DOCS_ROOT`, write a `locators.config.json`
+(keys are documented at the top of the script):
+
+```bash
+cp scripts/build_locators.py "$WIKI_ROOT/scripts/"
+python3 "$WIKI_ROOT/scripts/build_locators.py"   # first run parses session transcripts 40 s at a time
+```
+
 > **Note on `<WIKI_ROOT>` / `<DOCS_ROOT>` in the template:** the Layout
 > diagram and a few documentation references use these as *abstract names*
 > for the paths, not literal placeholders to substitute. Leave them as

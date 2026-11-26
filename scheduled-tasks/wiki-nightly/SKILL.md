@@ -140,6 +140,18 @@ PASS 5 — Regenerate now.md (the priority brief):
   - This is the `nightly` caller, so regenerate UNCONDITIONALLY and skip the on-read freshness check. Anchor on the existing now.md (or the newest wiki/meta/priorities-*.md), fold in this run's changes, and re-rank (explicit focus and staffing signals, then dependency weight, then recency; do NOT filter on `owner:` alone). Overwrite <WIKI_ROOT>/now.md with refreshed frontmatter: `generated:` = now, `inputs_as_of:` = today, `contributing_pages:` = the pages used.
   - APPEND a separate log entry, `## [YYYY-MM-DD] brief | regenerated (nightly), top=<slug>`, in addition to the distill entry below.
 
+PASS 6 — Rebuild the locator registry. This pass is **off** (see "Off is not skipped") when <WIKI_ROOT>/scripts/build_locators.py does not exist or "Nightly passes off" lists `6`.
+  - Run `python3 <WIKI_ROOT>/scripts/build_locators.py`. It is stdlib only, spends at most 40 s on
+    new session transcripts, and rewrites wiki/locators.md only when an entry changed.
+  - If the Artifact tool is available, first call it with `action: list, scope: all, limit: 200`, save
+    the returned text to a file, and pass it as `--artifacts-list <file>`. If the tool is missing or the
+    call fails, run without the flag; the script keeps the cached list.
+  - Copy the script's stdout line (`locators: <n> entries, written|unchanged`) into the summary paragraph
+    of this run's distill entry. PASS 6 writes no log entry of its own.
+  - Exit 1 means the build failed and the old page was kept; exit 3 means another build held the lock.
+    Either way the pass is skipped: note it under "Needs review" in inbox.md and continue. Do not
+    hand-edit wiki/locators.md. Do not add it to index.md (it is generated, like now.md).
+
 WRITE the morning summary. OVERWRITE <WIKI_ROOT>/inbox.md with:
   - Date header, then run health (see THIRD) and any 30-day-floor or skipped-pass notes
   - "Slack distill": N threads scanned, M pages updated (or "skipped: MCP unavailable")

@@ -152,7 +152,16 @@ instead of the generic index→pages path:
    entry (orient-me queries are the signal this feature exists to serve). If you
    regenerated, the `brief` entry is logged in addition by the Brief workflow.
 
-For every OTHER question, continue with Step 1.
+For every OTHER question, continue with Step 0b.
+
+### Step 0b — Locate route ("where is X")
+If the question asks where something is — *pull up / find / where is / do we have* a spec,
+TDD, design doc, artifact, demo video or recording, benchmark, test strategy or results,
+PR snapshot, docs folder — follow the **Locate workflow in `$WIKI_ROOT/CLAUDE.md`**: grep
+`$WIKI_ROOT/wiki/locators.md` one word at a time (never read it whole), open the path or URL
+a matching line gives, and confirm it. Only when nothing matches, fall through to Step 1 and
+then to the sources the registry does not cover (code, Slack, session transcripts,
+Confluence/Drive). Log `query | locate: <what> (hit|miss)`.
 
 ### Step 1 — Read the index
 Open `$WIKI_ROOT/index.md`. It catalogs every page
