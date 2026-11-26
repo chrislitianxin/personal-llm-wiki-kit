@@ -54,7 +54,9 @@ Treat `sources/` as immutable input.
 2. **Sources are immutable.** Read freely; never write into `sources/`.
 3. **Every claim has a link.** Body text references either a source
    (`[<project-slug>/tdd.md](../sources/docs/<project-slug>/tdd.md)`) or another
-   wiki page (`[[<project-slug>]]`). No floating facts.
+   wiki page (`[[<project-slug>]]`). No floating facts. A fact captured from a
+   Claude Code session links to the artifact itself and ends with
+   `_(session <id8>)_`. Never link the transcript.
 4. **Update `index.md` and `log.md` on every operation.** No exceptions.
 5. **People allowlist is enforced.** Only create `people/<handle>.md` for names
    the user has explicitly added to `people/allowlist.md`. Don't auto-create
@@ -129,6 +131,11 @@ keep the old behaviour until they are split.
 ## People
 - [[<person-handle>]] (PM)
 - [[<person2-handle>]] (eng lead)
+
+## Artifacts
+Optional. Things made in Claude Code sessions, newest first. Written by
+`wiki-capture`; never people content.
+- YYYY-MM-DD demo video: Feature tour — `~/Movies/demo-recording/feature-tour.mp4` _(session 1a2b3c4d)_
 
 ## Sources
 Links to PRDs/TDDs/design docs in sources/.
@@ -319,6 +326,14 @@ What follows from this — open work, watch-outs, what could go wrong.
 5. Append to `log.md`: `## [YYYY-MM-DD] ingest | <source name>` plus a 1-2 line summary of what changed.
 6. Surface to the user: "ingested X, touched pages [A, B, C], any of these need review?"
 
+### Capture (Claude Code sessions → artifact locators)
+
+The nightly's PASS 2c runs the `wiki-capture` skill. It reads digests from
+`scripts/capture_sessions.py`, never raw transcripts, and adds locator bullets
+to project pages' `## Artifacts`. Sessions about people, reviews or careers are
+dropped before the digest. Capture never writes people content or decision
+pages. Its log entry carries `Capture window: <A> → <B>`; the next run starts at B.
+
 ### Distill (Slack pass — never store raw)
 
 This is the nightly job. See `scheduled-tasks/wiki-nightly/` (if configured).
@@ -428,7 +443,7 @@ Report; don't auto-fix. Let the user decide.
 Every entry starts with `## [YYYY-MM-DD] <kind> | <subject>` so `grep "^## \["
 log.md | tail -10` gives a clean timeline.
 
-Kinds: `ingest`, `distill`, `query`, `brief`, `lint`, `manual-edit`.
+Kinds: `ingest`, `distill`, `capture`, `query`, `brief`, `lint`, `manual-edit`.
 
 ## People allowlist
 

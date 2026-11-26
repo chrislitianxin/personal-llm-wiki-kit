@@ -91,7 +91,7 @@ python3 "$WIKI_ROOT/scripts/build_locators.py"   # first run parses session tran
 
 ```bash
 mkdir -p ~/.claude/skills
-for skill in wiki-bootstrap wiki-ingest wiki-query wiki-inbox wiki-eval; do
+for skill in wiki-bootstrap wiki-ingest wiki-query wiki-inbox wiki-eval wiki-capture; do
   cp -R "skills/$skill" ~/.claude/skills/
 done
 ```

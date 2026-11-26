@@ -110,6 +110,13 @@ PASS 2b — Drive meeting-notes ingest (auto-generated meeting notes, e.g. "Note
   - Analysis (same as a manual ingest): update the relevant project Status sections (see STATUS vs HISTORY) and add the snapshot to those pages' `sources:`. PASS 3 baselines it on the next run. Attribute positions and decisions to allowlisted people ONLY (ADR-002; people pages are `sensitivity: high`). Do NOT file a decision page from a single meeting unless the meeting notes record the decision as made. Record decisions in flight as `adr` items through `inbox_items.py upsert` instead (see WRITE the morning summary), so they appear in "Needs review" with an id.
   - Add a "Meeting notes ingested" list to the inbox: one line per meeting (title, meeting_date, touched pages).
 
+PASS 2c — Session capture (Claude Code sessions → artifact locators, digest-only):
+  - Follow ~/.claude/skills/wiki-capture/SKILL.md steps 1–7. Its window comes from its own `capture |` log entry.
+  - Caps: digest at 60,000 characters (`--budget-chars 60000`, about 15K tokens), at most 25 bullets per run. Keep both on a gap run; list deferred session ids in the inbox.
+  - Read digests only, never a raw transcript. Never write people content or a decision page from a session.
+  - If `capture_sessions.py` fails or runs past 5 minutes, skip the pass, note it in the inbox, write no capture log entry, and continue.
+  - Its report becomes the inbox section "Captured from sessions".
+
 PASS 3 — Source drift check (per ADR-003):
   - Read <WIKI_ROOT>/.wiki-source-hashes.json (create it if missing).
   - **`sources:` entries may be page-relative.** An entry like `../../sources/docs/<project-slug>/PRD.md` in `wiki/projects/<slug>.md` is relative to the page, not the wiki root. Resolve it with `normpath(join(dirname(page), entry))` when it starts with `..`, and use it as-is when it starts with `sources/`. A checker that only tests `entry.startswith('sources/')` matches nothing on a page-relative wiki and reports a false `0 drift`. Check that the resolver found a non-zero number of pairs before trusting a clean result.
@@ -192,6 +199,7 @@ COLLECTOR OUTPUT CAPS (when passes are fanned out to subagents):
 
 DO NOT:
   - Send any Slack messages or replies
+  - Read raw Claude Code transcripts (PASS 2c reads the digest only)
   - Touch files in sources/ other than writing new snapshots into sources/prs/<repo>/ (PASS 2) and sources/meetings/ (PASS 2b)
   - Create people/<handle>.md pages for handles that are not allowlisted
   - Modify CLAUDE.md or any sources/docs file (new Slack channels go to wiki/meta/slack-channels.md)
