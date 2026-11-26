@@ -17,17 +17,19 @@ Categories:
 
 Commands:
   upsert [--date D] < items.json   record this run's fresh sightings
-  resolve [--date D] [--no-gh]     apply the auto rules, print what changed
+  resolve --pass1 complete|incomplete [--date D] [--no-gh]
+                                   apply the auto rules, print what changed
   render [--date D]                markdown for the inbox (ids + ages)
   top [--n 3] [--date D]           the decisions to put in the morning debrief
   asked --channel C --ts T --ids w1,w2 [--date D]
-  last-asked                       channel/ts/ids of the last debrief post
+  open-posts                       debrief posts that still have open answers
   parse-replies < replies.json     map the owner's thread replies to answers
   answer ID VERDICT [--ts T] [--date D]   VERDICT: yes | no | later
   pending                          answered-yes / ready items to apply
   done ID [--note TEXT]            mark a pending item applied
   list [--cat C] [--all]           items (open only by default)
   seed FILE                        bulk-load items with past sighting dates
+                                   (status open or expired only)
 
 PR refs: "owner/repo#123", or "alias#123" when state/inbox-config.json maps
 the alias: {"repos": {"api": "my-org/api-service"}}. A GitHub pull URL also
@@ -49,7 +51,9 @@ Rules (constants below):
   ask       closes when every ref PR is merged or closed. With a PR still open
             it stays up to GATED_ASK_TTL days; without PRs it expires after
             ASK_TTL days unseen.
-  TTL rules apply to open items only. An answered item waits for `done`.
+  TTL rules apply to open items only, and only on a run where the Slack pass
+  completed (`--pass1 complete`). An answered item waits for `done`. A later
+  "no" or "later" from the owner overrides a "yes" that is not applied yet.
   "no" to an adr, conflict or ask closes it for good: later sightings return
   "declined" and do not reopen it.
 """
@@ -136,7 +140,7 @@ class Store:
             self.data = {"version": 1, "next_id": 1, "items": {}, "asked": [], "pr_cache": {}}
 
     def save(self):
-        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(self.path), prefix=".inbox-items.")
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(self.path), prefix="inbox-items.json.tmp.")
         with os.fdopen(fd, "w") as f:
             json.dump(self.data, f, indent=1, sort_keys=True)
         os.replace(tmp, self.path)
@@ -360,6 +364,7 @@ def close(it, d, status, why):
 
 def cmd_resolve(store, args):
     d = today(args).isoformat()
+    ttl = args.pass1 == "complete"
     changes = []
     if not args.no_gh:
         prefetch_prs(store, {p for it in store.items.values() if it["status"] in ("open", "answered")
@@ -377,7 +382,7 @@ def cmd_resolve(store, args):
         states = {p: pr_state(store, p) for p in prs}
         cat = it["cat"]
         if cat == "person":
-            if idle > PERSON_TTL:
+            if ttl and idle > PERSON_TTL:
                 changes.append(close(it, d, "expired", f"no sighting for {idle} days"))
         elif cat == "adr":
             if prs and any(s == "closed" for s in states.values()):
@@ -388,19 +393,19 @@ def cmd_resolve(store, args):
                 history(it, d, "ready_to_file", "gate PRs merged: " + ", ".join(prs))
                 changes.append({"id": it["id"], "cat": cat, "key": it["key"], "status": "ready_to_file",
                                 "why": "gate PRs merged"})
-            elif idle > (GATED_ADR_TTL if gated(it) else ADR_TTL):
+            elif ttl and idle > (GATED_ADR_TTL if gated(it) else ADR_TTL):
                 changes.append(close(it, d, "expired", f"no sighting for {idle} days"))
         elif cat == "conflict":
             old = it.get("page_hash") or {}
             changed = [p for p, h in old.items() if h and page_hash(p) not in (None, h)]
             if changed and idle >= 1:
                 changes.append(close(it, d, "resolved", "page body changed since last sighting: " + ", ".join(changed)))
-            elif idle > CONFLICT_TTL:
+            elif ttl and idle > CONFLICT_TTL:
                 changes.append(close(it, d, "expired", f"no sighting for {idle} days"))
         elif cat == "ask":
             if prs and all(s in ("merged", "closed") for s in states.values()):
                 changes.append(close(it, d, "done", "PRs " + ", ".join(f"{p} {s}" for p, s in states.items())))
-            elif idle > (GATED_ASK_TTL if gated(it) else ASK_TTL):
+            elif ttl and idle > (GATED_ASK_TTL if gated(it) else ASK_TTL):
                 changes.append(close(it, d, "expired", f"no sighting for {idle} days"))
     store.save()
     return changes
@@ -491,20 +496,38 @@ def cmd_asked(store, args):
     return {"ok": True, "ids": ids}
 
 
-def cmd_last_asked(store, args):
-    a = store.data["asked"]
-    return a[-1] if a else None
+OPEN_POST_DAYS = 30
+VERDICTS = {"y": "yes", "n": "no", "skip": "later", "yes": "yes", "no": "no", "later": "later"}
+
+
+def cmd_open_posts(store, args):
+    d = dt.date.today().isoformat()
+    out = []
+    for a in store.data["asked"]:
+        if days(a["date"], d) > OPEN_POST_DAYS:
+            continue
+        live = [i for i in a["ids"] if store.items.get(i, {}).get("status") in ("open", "answered", "ready_to_file")]
+        if live:
+            out.append({"date": a["date"], "channel": a["channel"], "ts": a["ts"], "ids": live})
+    return out
 
 
 def apply_answer(store, iid, verdict, d):
     it = store.items.get(iid)
     if not it:
         raise Fail(f"unknown id {iid}")
-    verdict = {"y": "yes", "n": "no", "l": "later", "skip": "later"}.get(verdict, verdict)
-    if verdict not in ("yes", "no", "later"):
+    verdict = VERDICTS.get(verdict)
+    if verdict is None:
         raise Fail("verdict must be yes, no or later")
-    if it["status"] not in ("open", "ready_to_file"):
-        return {"id": iid, "skipped": "status " + it["status"]}
+    st = it["status"]
+    if st == "answered" and verdict == "yes":
+        return {"id": iid, "skipped": "already answered yes"}
+    if st not in ("open", "ready_to_file", "answered"):
+        return {"id": iid, "skipped": "status " + st}
+    retract = st == "answered"
+    if retract:
+        it.pop("answer", None)
+        it["status"] = "open"
     if verdict == "no":
         if it["cat"] == "person":
             it["status"] = "suppressed"
@@ -520,26 +543,40 @@ def apply_answer(store, iid, verdict, d):
     else:
         it["snooze_until"] = plus(d, LATER_DAYS)
         history(it, d, "answered", "later; not asked before " + it["snooze_until"])
-    return {"id": iid, "verdict": verdict, "status": it["status"]}
+    r = {"id": iid, "verdict": verdict, "status": it["status"]}
+    if retract:
+        r["retracted"] = "yes"
+    return r
+
+
+def find_post(store, ts):
+    n = ts_num(ts)
+    return next((a for a in store.data["asked"] if ts_num(a.get("ts")) == n), None) if n is not None else None
 
 
 def cmd_answer(store, args):
     d = today(args).isoformat()
+    verdict = VERDICTS.get(args.verdict.lower())
+    if verdict is None:
+        raise Fail("verdict must be yes, no or later")
     post = None
     if args.ts:
-        post = next((a for a in store.data["asked"] if a["ts"] == args.ts), None)
+        post = find_post(store, args.ts)
         if post is None:
             raise Fail(f"no debrief post with ts {args.ts}")
-        if args.id in post.get("recorded", {}):
+        if args.id not in post["ids"]:
+            raise Fail(f"{args.id} was not asked in the post with ts {args.ts}")
+        if post.get("recorded", {}).get(args.id) == verdict:
             return {"id": args.id, "skipped": "already recorded for this post"}
-    r = apply_answer(store, args.id, args.verdict.lower(), d)
+    r = apply_answer(store, args.id, verdict, d)
     if post is not None:
-        post.setdefault("recorded", {})[args.id] = r.get("verdict", "skipped")
+        post.setdefault("recorded", {})[args.id] = verdict
     store.save()
     return r
 
 
-REPLY_RE = re.compile(r"\b(w\d+)\s*[:=-]?\s*(yes|no|later|y|n|skip)\b", re.I)
+REPLY_RE = re.compile(r"\b(w\d+)\s*[:=-]?\s*(yes|no|later|skip|y|n)(?=$|[\s.,!])", re.I)
+BARE_RE = re.compile(r"\s*(yes|no|later|y|n)\s*[.!]?\s*", re.I)
 
 
 def ts_num(t):
@@ -549,42 +586,63 @@ def ts_num(t):
         return None
 
 
-def cmd_parse_replies(store, args):
-    """stdin: {"owner": "<owner user id>", "post_ts": "<ts of the debrief post>", "ids": [...],
-    "replies": [{"user": "<id>", "ts": "<ts>", "text": "..."}]}.
-    Counts only replies from the owner, posted after the debrief post, with a ts.
-    A bare yes/no/later counts only when one id was asked."""
-    try:
-        data = json.load(sys.stdin)
-    except ValueError as e:
-        raise Fail(f"stdin is not JSON: {e}")
-    owner = data.get("owner")
-    post_ts = ts_num(data.get("post_ts"))
-    if not isinstance(owner, str) or not owner.strip():
-        raise Fail("owner is required")
+def parse_post(store, owner, post):
+    post_ts = ts_num(post.get("post_ts"))
     if post_ts is None:
-        raise Fail("post_ts is required")
-    asked = [i.lower() for i in data.get("ids", []) if isinstance(i, str)]
-    post = next((a for a in store.data["asked"] if ts_num(a.get("ts")) == post_ts), None)
-    recorded = (post or {}).get("recorded", {})
-    found = {}
+        raise Fail("post_ts is required for every post")
+    asked = [i.lower() for i in post.get("ids", []) if isinstance(i, str)]
+    rec = (find_post(store, post.get("post_ts")) or {}).get("recorded", {})
+    latest = {}
     ignored = 0
-    for r in data.get("replies", []):
+    for r in post.get("replies", []):
         rts = ts_num(r.get("ts")) if isinstance(r, dict) else None
         if rts is None or rts <= post_ts or r.get("user") != owner:
             ignored += 1
             continue
         text = r.get("text") or ""
-        pairs = REPLY_RE.findall(text)
-        for iid, v in pairs:
-            if iid.lower() in asked:
-                found[iid.lower()] = v.lower()
+        pairs = [(i.lower(), v.lower()) for i, v in REPLY_RE.findall(text)]
         if not pairs and len(asked) == 1:
-            m = re.fullmatch(r"\s*(yes|no|later|y|n)\s*[.!]?\s*", text, re.I)
+            m = BARE_RE.fullmatch(text)
             if m:
-                found[asked[0]] = m.group(1).lower()
-    return {"answers": [{"id": k, "verdict": v} for k, v in found.items() if k not in recorded],
-            "already_recorded": sorted(k for k in found if k in recorded), "ignored_replies": ignored}
+                pairs = [(asked[0], m.group(1).lower())]
+        for iid, v in pairs:
+            if iid in asked and (iid not in latest or rts >= latest[iid][0]):
+                latest[iid] = (rts, VERDICTS[v])
+    answers, same = [], []
+    for iid, (rts, v) in latest.items():
+        if rec.get(iid) == v:
+            same.append(iid)
+        else:
+            answers.append({"id": iid, "verdict": v, "post_ts": post["post_ts"], "reply_ts": rts})
+    return answers, same, ignored
+
+
+def cmd_parse_replies(store, args):
+    """stdin: {"owner": "<owner user id>", "posts": [{"post_ts": "<ts>", "ids": [...from open-posts],
+    "replies": [{"user": "<id>", "ts": "<ts>", "text": "..."}]}]}. A single post may be given
+    inline as {"owner", "post_ts", "ids", "replies"}. Counts only replies from the owner,
+    posted after the post, with a ts; per id the latest reply wins. A bare yes/no/later counts
+    only when one id was asked. Answers come back sorted by reply time."""
+    try:
+        data = json.load(sys.stdin)
+    except ValueError as e:
+        raise Fail(f"stdin is not JSON: {e}")
+    owner = data.get("owner") if isinstance(data, dict) else None
+    if not isinstance(owner, str) or not owner.strip():
+        raise Fail("owner is required")
+    posts = data.get("posts")
+    if posts is None:
+        posts = [data]
+    if not isinstance(posts, list) or not all(isinstance(p, dict) for p in posts):
+        raise Fail("posts must be a list of objects")
+    answers, same, ignored = [], [], 0
+    for post in posts:
+        a, s_, n = parse_post(store, owner, post)
+        answers += a
+        same += s_
+        ignored += n
+    answers.sort(key=lambda x: x["reply_ts"])
+    return {"answers": answers, "already_recorded": sorted(set(same)), "ignored_replies": ignored}
 
 
 def already_applied(it):
@@ -649,6 +707,9 @@ def cmd_seed(store, args):
     with open(args.file) as f:
         rows = json.load(f)
     n = 0
+    bad = [r.get("key") for r in rows if r.get("status", "open") not in ("open", "expired")]
+    if bad:
+        raise Fail("seed accepts status open or expired only; bad rows: " + ", ".join(map(str, bad[:5])))
     for r in rows:
         if store.find(r["cat"], r["key"]):
             continue
@@ -675,6 +736,7 @@ def main():
         p = sub.add_parser(name)
         p.add_argument("--date")
     sub.choices["resolve"].add_argument("--no-gh", action="store_true")
+    sub.choices["resolve"].add_argument("--pass1", choices=("complete", "incomplete"), required=True)
     sub.choices["top"].add_argument("--n", type=int, default=3)
     for a in ("--channel", "--ts", "--ids"):
         sub.choices["asked"].add_argument(a, required=True)
@@ -684,7 +746,7 @@ def main():
     p = sub.add_parser("list")
     p.add_argument("--cat", choices=CATS)
     p.add_argument("--all", action="store_true")
-    sub.add_parser("last-asked")
+    sub.add_parser("open-posts")
     sub.add_parser("parse-replies")
     sub.add_parser("pending")
     p = sub.add_parser("done")

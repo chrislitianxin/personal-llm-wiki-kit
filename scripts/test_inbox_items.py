@@ -83,14 +83,63 @@ class InboxItemsTest(unittest.TestCase):
     def test_owner_yes_queues_promotion_once(self):
         self.person_asked()
         res, _ = self.parse([{"user": OWNER, "ts": "101.0", "text": "w1 yes"}])
-        self.assertEqual(res["answers"], [{"id": "w1", "verdict": "yes"}])
+        self.assertEqual([(a["id"], a["verdict"]) for a in res["answers"]], [("w1", "yes")])
         self.run_cmd("answer", "w1", "yes", "--ts", "100.0", "--date", "2026-11-10")
         self.assertEqual(self.pending_ids(), ["w1"])
         again, _ = self.parse([{"user": OWNER, "ts": "101.0", "text": "w1 yes"}])
         self.assertEqual(again["answers"], [])
         self.assertEqual(again["already_recorded"], ["w1"])
-        skip, _ = self.run_cmd("answer", "w1", "no", "--ts", "100.0")
+        skip, _ = self.run_cmd("answer", "w1", "yes", "--ts", "100.0")
         self.assertIn("skipped", skip)
+
+    def test_later_no_retracts_unapplied_yes(self):
+        self.person_asked()
+        self.run_cmd("answer", "w1", "yes", "--ts", "100.0", "--date", "2026-11-10")
+        posts = self.run_cmd("open-posts")[0]
+        self.assertEqual([p["ids"] for p in posts], [["w1"]])
+        res, _ = self.parse([{"user": OWNER, "ts": "101.0", "text": "w1 yes"},
+                             {"user": OWNER, "ts": "102.0", "text": "actually w1 no"}])
+        self.assertEqual([(a["id"], a["verdict"]) for a in res["answers"]], [("w1", "no")])
+        out, _ = self.run_cmd("answer", "w1", "no", "--ts", "100.0", "--date", "2026-11-11")
+        self.assertEqual(out["retracted"], "yes")
+        self.assertEqual(self.pending_ids(), [])
+        self.assertEqual(self.run_cmd("open-posts")[0], [])
+
+    def test_short_verdict_needs_a_word_boundary(self):
+        self.person_asked()
+        for text in ("w1 y/n? who is this", "w1 n/a for now", "w1 yesterday", "w1 nope"):
+            res, _ = self.parse([{"user": OWNER, "ts": "101.0", "text": text}])
+            self.assertEqual(res["answers"], [], text)
+        for text, verdict in (("w1 y.", "yes"), ("w1 n", "no"), ("w1 yes, thanks", "yes")):
+            res, _ = self.parse([{"user": OWNER, "ts": "101.0", "text": text}])
+            self.assertEqual(res["answers"][0]["verdict"], verdict, text)
+        self.assertEqual(self.pending_ids(), [])
+
+    def test_answer_ts_requires_id_in_post(self):
+        self.person_asked()
+        self.upsert([{"cat": "adr", "key": "other"}], "2026-11-09")
+        res, code = self.run_cmd("answer", "w2", "yes", "--ts", "100.0", ok=False)
+        self.assertEqual(code, 1)
+        self.assertEqual(self.pending_ids(), [])
+
+    def test_seed_rejects_answered_status(self):
+        path = os.path.join(self.root, "seed.json")
+        with open(path, "w") as f:
+            json.dump([{"cat": "person", "key": "x", "sightings": ["2026-11-01"], "status": "answered"}], f)
+        res, code = self.run_cmd("seed", path, ok=False)
+        self.assertEqual(code, 1)
+        self.assertEqual(self.pending_ids(), [])
+
+    def test_ttl_waits_for_a_complete_slack_pass(self):
+        self.upsert([{"cat": "person", "key": "p"}, {"cat": "adr", "key": "a"}], "2026-11-01")
+        self.assertEqual(self.run_cmd("resolve", "--pass1", "incomplete", "--no-gh", "--date", "2026-12-20")[0], [])
+        changes = self.run_cmd("resolve", "--pass1", "complete", "--no-gh", "--date", "2026-12-21")[0]
+        self.assertEqual(sorted(c["key"] for c in changes), ["a", "p"])
+
+    def test_state_dir_holds_only_ignored_names(self):
+        self.upsert([{"cat": "adr", "key": "a"}], "2026-11-01")
+        names = os.listdir(os.path.join(self.root, "state"))
+        self.assertTrue(all(n.startswith("inbox-items.json") for n in names), names)
 
     def test_pending_closes_person_already_in_active(self):
         self.upsert([{"cat": "person", "key": "known-person"}], "2026-11-01")
@@ -103,7 +152,7 @@ class InboxItemsTest(unittest.TestCase):
         self.upsert([{"cat": "conflict", "key": "c"}, {"cat": "ask", "key": "a"}], "2026-11-01")
         self.run_cmd("answer", "w1", "yes", "--date", "2026-11-02")
         self.run_cmd("answer", "w2", "yes", "--date", "2026-11-02")
-        self.run_cmd("resolve", "--no-gh", "--date", "2026-12-30")
+        self.run_cmd("resolve", "--pass1", "complete", "--no-gh", "--date", "2026-12-30")
         self.assertEqual(sorted(self.pending_ids()), ["w1", "w2"])
 
     def write_cache(self, cache):
@@ -117,9 +166,9 @@ class InboxItemsTest(unittest.TestCase):
     def test_review_ask_stays_while_pr_open(self):
         self.upsert([{"cat": "ask", "key": "review", "refs": {"prs": ["org/repo#5"]}}], "2026-11-01")
         self.write_cache({"org/repo#5": {"state": "open"}})
-        self.assertEqual(self.run_cmd("resolve", "--no-gh", "--date", "2026-11-30")[0], [])
+        self.assertEqual(self.run_cmd("resolve", "--pass1", "complete", "--no-gh", "--date", "2026-11-30")[0], [])
         self.write_cache({"org/repo#5": {"state": "merged"}})
-        changes = self.run_cmd("resolve", "--no-gh", "--date", "2026-12-01")[0]
+        changes = self.run_cmd("resolve", "--pass1", "complete", "--no-gh", "--date", "2026-12-01")[0]
         self.assertEqual(changes[0]["status"], "done")
 
     def test_gh_data_null_does_not_crash(self):
@@ -132,7 +181,7 @@ class InboxItemsTest(unittest.TestCase):
         self.env["PATH"] = bindir + os.pathsep + self.env["PATH"]
         self.upsert([{"cat": "adr", "key": "g", "refs": {"prs": ["org/repo#1"]}},
                      {"cat": "person", "key": "p"}], "2026-11-01")
-        changes = self.run_cmd("resolve", "--date", "2026-11-20")[0]
+        changes = self.run_cmd("resolve", "--pass1", "complete", "--date", "2026-11-20")[0]
         self.assertEqual([c["key"] for c in changes], ["p"])
 
     def test_bad_row_keeps_rest_of_batch(self):
@@ -149,7 +198,7 @@ class InboxItemsTest(unittest.TestCase):
         for d in ("2026-11-02", "2026-11-03"):
             self.upsert([{"cat": "adr", "key": "g"}], d)
         self.assertEqual(self.run_cmd("top", "--date", "2026-11-04")[0], [])
-        self.assertEqual(self.run_cmd("resolve", "--no-gh", "--date", "2026-11-20")[0], [])
+        self.assertEqual(self.run_cmd("resolve", "--pass1", "complete", "--no-gh", "--date", "2026-11-20")[0], [])
 
     def test_shared_pr_does_not_merge_items(self):
         self.upsert([{"cat": "ask", "key": "a", "refs": {"prs": ["org/repo#1"]}},
@@ -170,10 +219,10 @@ class InboxItemsTest(unittest.TestCase):
         self.upsert([{"cat": "conflict", "key": "c", "refs": {"pages": ["p"]}}], "2026-11-01")
         with open(page, "w") as f:
             f.write("---\nupdated: 2026-11-03\n---\n# P\nbody\n")
-        self.assertEqual(self.run_cmd("resolve", "--no-gh", "--date", "2026-11-03")[0], [])
+        self.assertEqual(self.run_cmd("resolve", "--pass1", "complete", "--no-gh", "--date", "2026-11-03")[0], [])
         with open(page, "w") as f:
             f.write("---\nupdated: 2026-11-04\n---\n# P\nnew body\n")
-        self.assertEqual(self.run_cmd("resolve", "--no-gh", "--date", "2026-11-04")[0][0]["status"], "resolved")
+        self.assertEqual(self.run_cmd("resolve", "--pass1", "complete", "--no-gh", "--date", "2026-11-04")[0][0]["status"], "resolved")
         out = self.upsert([{"cat": "conflict", "key": "c"}], "2026-11-05")
         self.assertEqual(out[0]["state"], "reopened")
         render = self.run_cmd("render", "--date", "2026-11-05")[0]
