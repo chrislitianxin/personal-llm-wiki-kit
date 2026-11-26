@@ -9,7 +9,14 @@ FIRST: Read <WIKI_ROOT>/CLAUDE.md. It defines the schema, page formats, hard rul
 
 STATUS vs HISTORY (schema v2): every pass that updates a project or repo page follows this rule. If the page's frontmatter has `history: <slug>.history`, add the dated entry at the top of `wiki/projects/<slug>.history.md` (or `wiki/repos/`), under `## Entries`, in the bullet style of the entries already there, and bump that file's `updated:`. Entries are append-only (see CLAUDE.md). Before adding one, look at the entries for the same date. If one already cites the same source (PR, thread permalink or Drive file id), do not add another; an earlier run already recorded it. If the source carries something new, add a new entry that says so. Then rewrite the page's Status (or the repo's "Recent activity") as current state only: one short block, under ~1,500 characters, ending with the `[[<slug>.history]]` pointer. Never append dated bullets to Status on those pages. Pages without `history:` keep the old behaviour.
 
-SECOND (idempotency, per ADR-001): before doing any work, read the last **90 days** of `<WIKI_ROOT>/log.md`. Read 90 days, not 30, so a long gap does not fall off the end of the read (see THIRD). For each `distill | nightly` entry, parse these lines:
+SECOND (idempotency — per ADR-001):
+
+**Dedup state file.** Build the seen sets with the script, not by reading the log:
+  `python3 <WIKI_ROOT>/scripts/processed_state.py migrate`
+  `python3 <WIKI_ROOT>/scripts/processed_state.py seen --days 90 --nightly-only --out-dir <your scratchpad>`
+`migrate` rebuilds `state/processed.json` from every `Processed ...` line in log.md and log-archive/ (a missing log-archive/ is fine), so an id removed from the log also leaves the seen sets. `seen` writes `seen_slack.txt`, `seen_prs.txt` and `seen_drive.txt`, one id per line. Those files ARE `seen_slack_ts`, `seen_pr_ids` and `seen_drive_ids` for the rest of this prompt. When you run a pass yourself, load the file into a set first, without reading it into context. When a collector runs it, pass the file path, not the ids. THIRD needs only the entry headers, which carry the `PARTIAL: skipped …` markers: get the last 90 days of them, oldest first, with `python3 <WIKI_ROOT>/scripts/processed_state.py headers --days 90`, not a read of the log body. It reads log.md and log-archive/ when that folder exists; a wiki without log-archive/ is normal, not a failure. If either command fails, fall back to the manual parse below and name the failure in the inbox.
+
+Manual fallback: read the last **90 days** of `<WIKI_ROOT>/log.md`. Read 90 days, not 30, so a long gap does not fall off the end of the read (see THIRD). For each `distill | nightly` entry, parse these lines:
   `Processed Slack thread timestamps: ts1, ts2, ...`
   `Processed PR numbers: repo#num, owner/repo#num, ...`
   `Processed Drive note IDs: fileId, fileId, ...`
@@ -21,14 +28,14 @@ Build three sets: `seen_slack_ts`, `seen_pr_ids` and `seen_drive_ids`. Skip any 
   - Drive ids: `^[A-Za-z0-9_\-]{20,}`
 Do not assume a field is a bare id.
 
-THIRD (gap-aware window, one per pass): the windowed passes are 1 and 1b (Slack), 2 (PRs) and 2b (Drive). Each gets its own `WINDOW_START`: 00:00 local on the date of the most recent `distill | nightly` entry in the 90-day read in which **that pass completed**. A pass completed in an entry unless the entry's header lists it as skipped (`PARTIAL: skipped 1,1b (Slack MCP unavailable)`, see APPEND below). Read an older `PARTIAL` header that names no passes as "all windowed passes skipped". This way a run that skipped a pass (cron didn't fire, laptop asleep, MCP down, out of time, crash) does not move that pass's window, and the next run re-pulls from the pass's last completed date. The `seen_*` sets make the wider re-pull safe. Passes 3 (drift) and 4 (calendar) are not windowed.
+THIRD (gap-aware window, one per pass): the windowed passes are 1 and 1b (Slack), 2 (PRs) and 2b (Drive). Each gets its own `WINDOW_START`: 00:00 local on the date of the most recent `distill | nightly` entry among the 90-day headers (SECOND) in which **that pass completed**. A pass completed in an entry unless the entry's header lists it as skipped (`PARTIAL: skipped 1,1b (Slack MCP unavailable)`, see APPEND below). Read an older `PARTIAL` header that names no passes as "all windowed passes skipped". This way a run that skipped a pass (cron didn't fire, laptop asleep, MCP down, out of time, crash) does not move that pass's window, and the next run re-pulls from the pass's last completed date. The `seen_*` sets make the wider re-pull safe. Passes 3 (drift) and 4 (calendar) are not windowed.
 
 **Off is not skipped.** A pass the user has not set up is **off**, not skipped. Off passes are not marked `PARTIAL`, do not count in run health, and need no window. A pass is off when:
   - it is listed under CLAUDE.md "Configuration → Nightly passes off" (e.g. `2b` for a user without a Drive notetaker), or
   - its config is empty or still holds `<placeholders>`: the announcement list for 1b, "Repos in scope" for 2. For PASS 1, a placeholder product keyword turns off only the channel scan; DMs and @-mentions still run, so PASS 1 completes.
 A pass that is not off but cannot run (MCP not connected, `gh` not authenticated, out of time, crash) is **skipped** and marks the entry `PARTIAL`. When an off pass is turned on, it has no completed entry, so its first run uses the 30-day floor below. List off passes in one inbox line ("Off: 2b (Configuration)"), not as warnings.
 
-**No 24h fallback.** If no entry in the 90-day read completed a pass (no nightly at all, or every entry skipped it), set that pass's `WINDOW_START` to now − 30 days, cap the pass at that, and say at the top of the inbox which passes run on this **30-day floor** and that coverage before it is unverified. A longer outage needs a wider window, never a narrower one. On the very first run of a new wiki, say that instead.
+**No 24h fallback.** If no entry in the 90-day headers completed a pass (no nightly at all, or every entry skipped it), set that pass's `WINDOW_START` to now − 30 days, cap the pass at that, and say at the top of the inbox which passes run on this **30-day floor** and that coverage before it is unverified. A longer outage needs a wider window, never a narrower one. On the very first run of a new wiki, say that instead.
 
 **Report run health in the inbox.** A run that fired but did nothing is invisible otherwise. With the default weekday-only schedule (`0 4 * * 1-5`):
   - Off passes (see above) are not counted.
@@ -160,6 +167,16 @@ APPEND to <WIKI_ROOT>/log.md a single entry (per ADR-001):
 The three `Processed ...` lines are MANDATORY. They drive the dedup on the next run. Write them **even on a partial run** (see the checkpoint rule). Add the `PARTIAL` suffix whenever a windowed pass (1, 1b, 2, 2b) that is not off was skipped or cut short, listing those passes, e.g. `PARTIAL: skipped 1,1b (Slack MCP unavailable)`. Off passes never appear in it.
 
 **Format the `Processed` lines for machine re-reading.** Each field starts with the bare identifier. Put any annotation after the id in a single parenthesis (`<repo>#123 (SNAPSHOTTED)`), and never let one field's prose run into the next field. Record skips on a separate line (`Skipped Drive IDs: <id> (low-signal: Lunch & Learn)`) rather than appending sentences to the processed list.
+
+**Header length.** Keep the `## [YYYY-MM-DD] distill | nightly | ...` header under 250 characters, not counting the `PARTIAL: skipped <passes> (<reason>)` suffix, which always stays in the header because THIRD reads it: result counts only. Coverage detail goes in the summary paragraph. Every run greps 90 days of headers.
+
+**Token line.** After writing the entry, run `python3 <WIKI_ROOT>/scripts/run_tokens.py` and add its one-line output (`Run tokens: total=... eq=... | main ... | N collectors ... | wall ...`) to the entry body after the `Processed` lines. If it fails, write `Run tokens: unavailable (<error>)`. Never let this step block the entry.
+
+COLLECTOR OUTPUT CAPS (when passes are fanned out to subagents):
+  - Give each collector the scratchpad paths of the seen files, not inline id lists.
+  - Each collector writes one findings file of at most 16 KB: one line per item (signal, why it matters, link or PR id), plus a Coverage block.
+  - Each collector's final reply is at most 80 words and points at its findings file. The main run reads the file anyway.
+  - Overflow is listed by id with a count of what was cut. Never truncate silently.
 
 DO NOT:
   - Send any Slack messages or replies

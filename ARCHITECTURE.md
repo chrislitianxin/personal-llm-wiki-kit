@@ -39,11 +39,10 @@ Five canonical page types — each has a frontmatter template in `CLAUDE.md.tmpl
 The page link graph (Obsidian `[[wikilink]]` style) is what `wiki-bootstrap`'s
 BFS traversal uses to expand the wiki from a seed set.
 
-## Idempotency model (log-tail, plus one item tracker)
+## Idempotency model (log-tail, plus two state files)
 
-The cron and skills are **idempotent without a state DB**. They reconstruct
-"what's already been done" by reading the last 90 days of `log.md` on each
-run:
+The cron and skills are idempotent. `log.md` is the record of what has
+been done. Each nightly entry carries the ids it processed:
 
 ```
 ## [YYYY-MM-DD] distill | nightly | ...
@@ -52,18 +51,32 @@ Processed PR numbers: repo#num, repo#num, ...
 Processed Drive note IDs: fileId, fileId, ...
 ```
 
-Build `seen_slack_ts`, `seen_pr_ids`, and `seen_drive_ids` sets in memory, skip
-anything in them. No state file means no state-file rot, no migration story, no
-race conditions. ADR-001 in the reference wiki captures this design. Each new
-ingest source the cron grows just adds one more `Processed …` line + `seen_*`
-set — the log tail stays the single source of truth.
+ADR-001 in the reference wiki captures the log-tail design. Two files under
+`state/` sit beside the log:
 
-One exception: `scripts/inbox_items.py` keeps `state/inbox-items.json` so
-inbox items (candidate people, ADR candidates, conflicts, asks) keep a stable
+| file | written by | authoritative? | if deleted |
+|---|---|---|---|
+| `state/processed.json` | `scripts/processed_state.py migrate`, at the start of each nightly | no in Phase A: rebuilt from the log every run | the next run rebuilds it; nothing is lost |
+| `state/inbox-items.json` | `scripts/inbox_items.py` | yes: the only record of inbox item ids and ages | items lose their ids and ages; the nightly falls back to plain "Needs review" bullets |
+
+`processed_state.py seen` writes the seen-id files the passes skip against.
+
+Decision (2026-11): add a derived state file. The log-only version had each
+run re-read 90 days of log text (more as `Processed …` lines were added per source) to rebuild the sets, and a free-text parse
+of annotated id lists. The earlier `processed.json` (below) failed because
+the run wrote it separately from the log and a crash left the two out of
+step. Here the run never writes the file directly: it is rebuilt from the log
+every time, so a crash cannot leave it ahead of or behind the log. A later, optional cutover (described in
+`docs/upgrades/cost.md`, "Phase B") makes the state file the only record and
+strips the id lists from the log; that brings back the old failure mode and
+needs the state file under version control.
+
+`state/inbox-items.json` exists so inbox items (candidate people, ADR candidates, conflicts, asks) keep a stable
 id and age across runs. The log cannot carry that: the nightly rewrites the
 inbox each run, and items it does not restate are lost. The file is
 optional. Without it the nightly writes "Needs review" as plain bullets.
-Dedup of Slack threads and PRs still comes from the log alone.
+Dedup of Slack threads, PRs and Drive notes still comes from the log, through
+`processed.json`.
 
 ## Sensitivity model (hard rule #6, ADR-002)
 
@@ -218,7 +231,9 @@ A few specific incidents shaped specific decisions:
   accidentally surfaced peer-DM politics framing into a public-channel
   reply suggestion.
 - **Idempotency model (log-tail)** — replaced an earlier `processed.json`
-  state file that went out of sync after a crash mid-run.
+  state file that went out of sync after a crash mid-run. The 2026-11
+  `state/processed.json` is rebuilt from the log each run, so the log stays
+  the record.
 - **`permissionMode: "bypassPermissions"`** — debugged after the cron
   silently no-op'd for 5 days; root-caused to a null permissionMode default.
 
