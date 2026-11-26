@@ -78,7 +78,7 @@ has a link), #5 (people allowlist), and #6 (sensitivity-aware querying) — are
 defined there. Follow them strictly.
 
 > **Note:** `wiki-decide` and `wiki-capture` are referenced below as handoff targets but are
-> **not shipped in this kit** (it ships four skills: query / ingest / inbox / bootstrap). Until
+> **not shipped in this kit** (it ships query / ingest / inbox / bootstrap / eval). Until
 > you build them, handle those cases inline — file the decision / capture the meeting yourself
 > using the decision/capture templates in your wiki's `CLAUDE.md`. Do **not** try to invoke them.
 

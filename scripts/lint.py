@@ -4,13 +4,16 @@ Wiki consistency linter — the close-out gate for the personal-llm-wiki-kit.
 
 Catches the mechanical failure modes that recur when an LLM maintains a wiki:
 broken `../sources` links, dangling `[[wikilinks]]`, invalid frontmatter enums,
-and index drift. Wire it into the ingest / distill / bootstrap close-out (see
-CLAUDE.md "Maintenance hygiene") so autonomous passes self-validate.
+index drift, and schema-v2 history splits. Wire it into the ingest / distill /
+bootstrap close-out (see CLAUDE.md "Maintenance hygiene") so autonomous passes
+self-validate.
 
 Usage:
   python3 scripts/lint.py [--wiki-root /path/to/wiki] [--owner <handle>] [--json]
 
-Exit code 0 = clean, 1 = issues found.
+Exit code 0 = clean, 1 = issues found, 2 = no wiki at the given or discovered root.
+Without --wiki-root, the root is found by walking up from the cwd, then by
+assuming this file sits at <wiki-root>/scripts/lint.py.
 
 Notes:
 - Follows symlinks (sources/docs/ is typically a symlink — the `grep -r` gotcha
@@ -21,18 +24,23 @@ Notes:
   `[[owner]]` link gets flagged. Examples inside backticks are always skipped.
 """
 import os, re, sys, json, argparse
+from urllib.parse import quote, unquote
 
 STATUS_ENUM = {"planning", "in-development", "shipped", "paused", "archived"}
 TIER_ENUM = {"close-ally", "friendly-collaborator", "cordial", "watch"}
 PAGE_DIRS = ("projects", "repos", "concepts", "people", "decisions", "meta")
 
+def is_wiki_root(d):
+    return os.path.isdir(os.path.join(d, "wiki")) and os.path.isfile(os.path.join(d, "index.md"))
+
 def find_wiki_root(start):
     cur = os.path.abspath(start)
     while cur != "/":
-        if os.path.isdir(os.path.join(cur, "wiki")) and os.path.isfile(os.path.join(cur, "index.md")):
+        if is_wiki_root(cur):
             return cur
         cur = os.path.dirname(cur)
-    return os.path.abspath(start)
+    installed = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return installed if is_wiki_root(installed) else None
 
 def read(p):
     with open(p, encoding="utf-8", errors="replace") as f:
@@ -65,6 +73,26 @@ def allowlisted_handles(root):
             handles.add(m.group(1))
     return handles
 
+def history_slug(value):
+    v = value.strip().strip("\"'")
+    v = v.rsplit("/", 1)[-1]
+    return v[:-3] if v.endswith(".md") else v
+
+def blank_fences(text):
+    """Same text with fenced code blanked out, so offsets still index the original."""
+    return re.sub(r"^(```|~~~).*?^\1[^\n]*$",
+                  lambda m: re.sub(r"[^\n]", " ", m.group(0)), text, flags=re.DOTALL | re.MULTILINE)
+
+def section_bodies(text, names):
+    heads = list(re.finditer(r"^##[ \t]+(.+?)[ \t]*$", blank_fences(text), re.MULTILINE))
+    out = []
+    for i, h in enumerate(heads):
+        title = h.group(1)
+        if any(re.match(rf"{n}\b", title, re.IGNORECASE) for n in names):
+            end = heads[i + 1].start() if i + 1 < len(heads) else len(text)
+            out.append((title, text[h.end():end].strip()))
+    return out
+
 def md_files(root):
     out = [os.path.join(root, "index.md")]
     for d in PAGE_DIRS:
@@ -80,6 +108,10 @@ def main():
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
     root = args.wiki_root or find_wiki_root(os.getcwd())
+    if not root or not is_wiki_root(root):
+        print(f"error: no wiki found (need wiki/ and index.md); pass --wiki-root. Looked at: {root or os.getcwd()}",
+              file=sys.stderr)
+        return 2
 
     slugs = page_slugs(root)
     handles = allowlisted_handles(root)
@@ -121,14 +153,31 @@ def main():
         if tm and tm.group(1) not in TIER_ENUM:
             issues.append(("bad-tier-enum", rel, tm.group(1)))
 
+        # 4b. split pages (schema v2) keep Status / Recent activity as current state only
+        hm = re.search(r"^history:[ \t]*(\"[^\"\n]*\"|'[^'\n]*'|[^\s#]+)", fm, re.MULTILINE)
+        hslug = history_slug(hm.group(1)) if hm else ""
+        if hslug:
+            if hslug not in slugs:
+                issues.append(("missing-history-file", rel, hslug))
+            for title, sec in section_bodies(text, ("Status", "Recent activity")):
+                if len(sec) > 3000:
+                    issues.append(("status-too-long", rel, f"'## {title}' is {len(sec)} chars; move dated entries to {hslug}.md"))
+
     # 5. index coverage — every project/repo/concept page appears in index.md
     idx = read(os.path.join(root, "index.md")) if os.path.isfile(os.path.join(root, "index.md")) else ""
+    idx_targets = {unquote(m.group(1)) for m in re.finditer(r"\]\(<?(wiki/[^)>]+?\.md)>?\)", idx)}
     for d in ("projects", "repos", "concepts"):
         dd = os.path.join(root, "wiki", d)
         if os.path.isdir(dd):
             for fn in sorted(os.listdir(dd)):
-                if fn.endswith(".md") and f"wiki/{d}/{fn[:-3]}.md" not in idx:
+                path = f"wiki/{d}/{fn}"
+                if fn.endswith(".md") and path not in idx_targets and path not in idx:
                     issues.append(("index-missing", "index.md", f"{d}/{fn[:-3]}"))
+
+    # 5b. wiki/... path links in index.md resolve
+    for target in sorted(idx_targets):
+        if not os.path.isfile(os.path.join(root, target)):
+            issues.append(("broken-link", "index.md", target))
 
     # 6. now.md (root-level auto-generated priority brief) — targeted checks, skip if absent.
     #    It's a generated artifact (like inbox.md), not swept by md_files(); freshness is the

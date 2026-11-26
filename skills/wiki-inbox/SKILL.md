@@ -68,7 +68,7 @@ anything. The wiki schema, page templates, and hard rules — especially #5
 Follow them strictly.
 
 > **Note:** `wiki-decide` and `wiki-capture` are referenced below as handoff targets but are
-> **not shipped in this kit** (it ships four skills: query / ingest / inbox / bootstrap). Where
+> **not shipped in this kit** (it ships query / ingest / inbox / bootstrap / eval). Where
 > this skill says "hand to wiki-decide" / "invoke wiki-decide", instead edit the ADR / file the
 > decision yourself per the templates in your wiki's `CLAUDE.md`. Do **not** try to invoke them.
 

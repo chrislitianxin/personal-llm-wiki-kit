@@ -1,0 +1,17 @@
+---
+slug: slack-channels
+type: meta
+updated: <YYYY-MM-DD>
+sensitivity: low
+---
+
+# Slack channels the nightly distills
+
+> Nightly configuration: which channels to scan, the pinned-ID backstop list, and exclusions. The nightly reads and appends to this file; queries do not need it.
+
+- **Product keyword(s)**: `<product>`. Distill from **every** channel whose name contains a keyword as a **substring, anywhere** (case-insensitive: `prj-*-<product>-*` matches as well as `#<product>-*`), plus the user's DMs and threads where the user is @-mentioned. Enumerate exhaustively: search all channels, paginate to the end, include public and private. See the wiki-nightly task, PASS 1.
+- **Per-project channel pattern**: `#<product>-prj-*`. Every matching channel the user is a member of is high-signal: scanned in full every run, never treated as long tail. Delete this line if you have no such convention.
+- **Known-channels backstop** (always scanned even if search misses them; pin channel IDs so reads don't depend on search; the nightly appends newly seen `*<product>*` channels here):
+  - `#<your-channel>` (<channel-id>)
+  - `#<your-channel>` (<channel-id>, private)
+- **Exclude** (noise, do not distill): test, sandbox and social channels, and channels that match only on their description.

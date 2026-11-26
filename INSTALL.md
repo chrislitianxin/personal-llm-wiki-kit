@@ -35,11 +35,18 @@ Edit the **Configuration** block (near the bottom) — replace every
 The reference example config is preserved in a `<details>` block below the
 placeholders for shape reference — delete it once your own block is filled.
 
-Also seed two empty files (the skills expect them):
+Then seed the files the skills expect (`index.md`, `log.md`,
+`wiki/people/allowlist.md`, the source-hash baseline, `.gitignore`, and the
+`sources/` subfolders). `scaffold.py` creates only what is missing and never
+overwrites your `CLAUDE.md`:
 
 ```bash
-touch "$WIKI_ROOT/index.md" "$WIKI_ROOT/log.md"
+python3 skills/wiki-bootstrap/scripts/scaffold.py --target "$WIKI_ROOT" --no-snapshot
 ```
+
+Do not delete the marker comment at the top of `CLAUDE.md`. Without it,
+`/wiki-bootstrap` handles the wiki as a foreign one. It seeds no files, does
+not regenerate `index.md`, and stops to ask before writing pages.
 
 And copy the linter into your wiki (the skills' close-out gate references it at
 `$WIKI_ROOT/scripts/lint.py`):
@@ -58,7 +65,7 @@ mkdir -p "$WIKI_ROOT/scripts" && cp scripts/lint.py "$WIKI_ROOT/scripts/"
 
 ```bash
 mkdir -p ~/.claude/skills
-for skill in wiki-bootstrap wiki-ingest wiki-query wiki-inbox; do
+for skill in wiki-bootstrap wiki-ingest wiki-query wiki-inbox wiki-eval; do
   cp -R "skills/$skill" ~/.claude/skills/
 done
 ```
@@ -67,8 +74,8 @@ Each skill's SKILL.md has a `$WIKI_ROOT` / `$DOCS_ROOT` definition at the top �
 replace `<WIKI_ROOT>` / `<DOCS_ROOT>` with your actual absolute paths:
 
 ```bash
-for f in ~/.claude/skills/wiki-{ingest,query,inbox,bootstrap}/SKILL.md; do
-  sed -i '' "s|<WIKI_ROOT>|$WIKI_ROOT|g; s|<DOCS_ROOT>|$DOCS_ROOT|g" "$f"
+for f in ~/.claude/skills/wiki-{ingest,query,inbox,bootstrap,eval}/SKILL.md; do
+  sed -i '' "s|<WIKI_ROOT>|$WIKI_ROOT|g; s|<DOCS_ROOT>|$DOCS_ROOT|g; s|<USER_HOME>|$HOME|g" "$f"
 done
 ```
 
@@ -90,6 +97,25 @@ Then **register it as a scheduled task** in Claude Code:
    not in the pre-approved list. (Found the hard way; see ADR in your wiki's
    log once it's running.)
 
+The nightly runs several ingest passes; each is **skipped (and noted in the inbox)
+if its connector is absent**, so connect only what you want it to use: **Slack MCP**
+(distill + announcement sweep), **Google Drive MCP** (meeting-notes ingest — distills
+"Notes by Gemini"-style docs), **Calendar MCP** (lookahead), and the **`gh` CLI** for
+PR ingest (`gh auth status`).
+
+The nightly takes its repos, announcement channels and calendar-prep people from the
+**Configuration** block of your `CLAUDE.md`, and its Slack channel rules from
+`wiki/meta/slack-channels.md`. Create that file and fill in your product keyword,
+per-project channel pattern and backstop list (pin your high-signal, especially
+private, channels with their IDs):
+
+```bash
+cp templates/slack-channels.md.tmpl "$WIKI_ROOT/wiki/meta/slack-channels.md"
+$EDITOR "$WIKI_ROOT/wiki/meta/slack-channels.md"
+```
+
+A pass whose config still holds `<placeholders>` is skipped and reported in the inbox.
+
 ## 5. Bootstrap the wiki
 
 ```
@@ -100,6 +126,11 @@ Point it at your `$DOCS_ROOT`. It will scan, interview you for the rest, then
 fan out (BFS over the page link graph) drafting + adversarially verifying
 pages until a gap scan comes back clean. Plan ~30 min for a first pass on a
 ~30-doc corpus.
+
+> **Greenfield alternative:** for a fresh machine with no existing docs pipeline,
+> [`skills/wiki-bootstrap/SETUP.md`](skills/wiki-bootstrap/SETUP.md) walks the
+> interview-driven bootstrap end to end (and how to generate your own nightly cron
+> instead of copying the one in step 4).
 
 ## Smoke test (5 minutes, after install)
 
@@ -135,6 +166,14 @@ Verifies each piece works before you depend on it.
    - `$WIKI_ROOT/log.md` has a new `## [YYYY-MM-DD] distill | nightly | ...` entry
    - A new transcript appeared in `~/.claude/projects/`. If `lastRunAt` updated
      but neither file changed, the permission mode is still wrong.
+
+## Measure it (optional)
+
+`/wiki-eval` runs a held-out question set against the wiki with fresh read-only
+agents and grades accuracy, page-hit and the people-page sensitivity gate. The first
+run copies an example `questions.jsonl` into `$WIKI_ROOT/wiki/eval/` and stops: write
+10–20 real questions with answer keys yourself, then run it. It costs about 360K
+subagent tokens per question, so it only runs when typed.
 
 ## Daily flow
 

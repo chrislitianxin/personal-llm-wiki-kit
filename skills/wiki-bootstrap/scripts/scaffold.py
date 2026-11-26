@@ -20,6 +20,8 @@ Usage:
 If omitted, identity placeholders are written and the interview fills them later.
 Prints a JSON summary of {created: [...], skipped: [...], snapshot: <path|null>} to stdout.
 """
+from __future__ import annotations
+
 import argparse
 import json
 import shutil
@@ -27,7 +29,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-WIKI_SUBDIRS = ["projects", "repos", "concepts", "people", "decisions"]
+WIKI_SUBDIRS = ["projects", "repos", "concepts", "people", "decisions", "meta"]
 SOURCE_SUBDIRS = ["docs", "prs", "confluence", "jira", "meetings", "articles"]
 
 # Marker present in every CLAUDE.md this tool generates (see CLAUDE.md.tmpl).

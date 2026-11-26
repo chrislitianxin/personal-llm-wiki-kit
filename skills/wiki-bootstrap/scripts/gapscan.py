@@ -19,6 +19,8 @@ Usage:
 Writes the report to <target>/scratch/frontier-<ts>.json (and a stable
 frontier-latest.json) and prints it to stdout.
 """
+from __future__ import annotations
+
 import argparse
 import hashlib
 import json

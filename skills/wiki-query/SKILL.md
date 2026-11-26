@@ -48,6 +48,11 @@ description: |
     - User is FILING NEW content ("we just decided", "I had a meeting", "ingest
       this doc") — those go to wiki-decide / wiki-capture / wiki-ingest.
     - User explicitly invokes a different skill.
+    - User is doing CODING WORK — implementing a feature, fixing a bug, reviewing
+      a diff, writing a test, debugging a failure, reading a stack trace. Code is
+      the source of truth for what the system does, and it is newer than the wiki.
+      Read the code. The only exception is the narrow case in "Coding tasks"
+      below, and even then it is a targeted lookup, not a wiki tour.
     - User asks "what's in the inbox" / "morning wiki" — that's wiki-inbox.
 
   WORKS WITH:
@@ -97,6 +102,37 @@ strictly.
 Answer questions grounded in the personal LLM wiki. The wiki is a
 synthesis layer over `$DOCS_ROOT` (PRDs/TDDs), Slack (distilled, not
 stored raw), and PR snapshots. It implements Karpathy's LLM Wiki pattern.
+
+## Coding tasks — code wins
+
+The wiki is a synthesis of docs, Slack, and PR snapshots. It is always at least
+as old as the code and sometimes wrong. For anything you can answer by reading
+the repo, read the repo.
+
+**Default for a coding task: do not open the wiki.** Bug fix, feature work, diff
+review, test, debugging — go to the code. A ticket id in the prompt does not by
+itself justify a wiki read.
+
+Open the wiki for a coding task only when you need something the repo cannot
+tell you, and you have a specific question for it:
+- A decision that constrains the implementation ("we rejected X because Y") and
+  the reason is not in the code or the commit history.
+- Cross-repo ownership — which of the repos in CLAUDE.md "Configuration → Repos
+  in scope" is supposed to hold this change.
+- In-flight work that would collide with yours, or a rollout/feature-gate state
+  that is not represented in the checked-in config.
+- Links to the PRD/TDD when the ticket's requirements are genuinely ambiguous.
+
+**Hard cap when you do read it: index + at most 2 pages, then stop.** Do not
+grep across `wiki/`, do not drill into `sources/`, do not run a semantic search,
+do not open a design doc. If two pages don't answer it, the wiki doesn't have it —
+go to the code. (Measured over 14 days of use: the one invocation that was pure
+waste spent 13 calls searching wiki, sources, semantic search and a design doc
+before touching the repo, and the answer came entirely from code.)
+
+Treat every claim as dated and verify it against the code before building on it.
+Say which parts came from the wiki and which you confirmed in code. If the two
+disagree, the code is right and the page is stale — offer to fix the page.
 
 ## Behavior
 
@@ -191,3 +227,5 @@ Markdown answer with inline citations. Conventions:
 - Don't re-derive answers from raw sources when a wiki page already has the
   synthesis. The wiki exists so you don't have to.
 - Don't load the entire wiki — read index first, then targeted pages only.
+- Don't front-load a coding task with wiki reads "for context". Read the code
+  first; go to the wiki only when a specific question survives reading it.
