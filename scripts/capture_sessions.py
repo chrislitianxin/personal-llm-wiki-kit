@@ -39,7 +39,7 @@ OWNER = os.environ.get("WIKI_OWNER_NAME", "")
 
 SKIP_PROJECT = re.compile(os.environ.get("CAPTURE_SKIP_PROJECTS", r"-cache-|bench"))
 SKIP_SKILLS = {
-    "wiki-query", "wiki-inbox", "wiki-ingest", "wiki-bootstrap", "wiki-capture",
+    "wiki-query", "wiki-inbox", "wiki-ingest", "wiki-bootstrap", "wiki-capture", "wiki-eval",
     "standup", "morning-debrief", "slacker", "comms-coach", "one-on-one", "perf-review",
     "explain-usage", "keybindings-help", "statusline-setup",
 } | set(filter(None, os.environ.get("CAPTURE_SKIP_SKILLS", "").split(",")))
