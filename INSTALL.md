@@ -103,9 +103,18 @@ if its connector is absent**, so connect only what you want it to use: **Slack M
 "Notes by Gemini"-style docs), **Calendar MCP** (lookahead), and the **`gh` CLI** for
 PR ingest (`gh auth status`).
 
-Also fill the **Configuration → Slack channels** block in your `CLAUDE.md` — the
-nightly enumerates `*<product>*` channels exhaustively but unions them with the
-"known-channels backstop" list there, so pin your high-signal (esp. private) channels.
+The nightly takes its repos, announcement channels and calendar-prep people from the
+**Configuration** block of your `CLAUDE.md`, and its Slack channel rules from
+`wiki/meta/slack-channels.md`. Create that file and fill in your product keyword,
+per-project channel pattern and backstop list (pin your high-signal, especially
+private, channels with their IDs):
+
+```bash
+cp templates/slack-channels.md.tmpl "$WIKI_ROOT/wiki/meta/slack-channels.md"
+$EDITOR "$WIKI_ROOT/wiki/meta/slack-channels.md"
+```
+
+A pass whose config still holds `<placeholders>` is skipped and reported in the inbox.
 
 ## 5. Bootstrap the wiki
 

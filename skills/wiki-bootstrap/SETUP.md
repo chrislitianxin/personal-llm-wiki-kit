@@ -117,7 +117,8 @@ it up:
 - **Copy + fill (simplest — the kit ships a genericized copy):** follow
   [INSTALL.md](../../INSTALL.md) step 4 — copy `scheduled-tasks/wiki-nightly/`, `sed` your
   `<WIKI_ROOT>` in, then fill the `<placeholder>` channels/repos in your wiki's `CLAUDE.md`
-  Configuration block (the task reads those, not baked-in lists).
+  Configuration block and in `wiki/meta/slack-channels.md` (copy it from
+  `templates/slack-channels.md.tmpl`). The task reads those, not baked-in lists.
 - **Regenerate your own (below):** if you'd rather not copy the shipped task, generate one
   pointed at your wiki, deriving all config from the `CLAUDE.md` bootstrap already wrote for you.
 
@@ -146,7 +147,8 @@ Specifically:
   baked-in lists.
 - Passes, in order: (1) Slack distill — distill-only, never store raw; exhaustive channel
   discovery via slack_search_channels (paginate fully, public+private), matching my project
-  keyword(s) as a substring, unioned with the CLAUDE.md known-channels backstop; (2)
+  keyword(s) as a substring, unioned with the known-channels backstop in
+  wiki/meta/slack-channels.md (the task appends new channels there, never to CLAUDE.md); (2)
   impact-filtered announcement sweep over my org's cross-cutting channels; (3) related-PR
   ingest via gh for my repos (authored-by-me or I'm a reviewer); (3b) Drive meeting-notes
   ingest — distill auto-generated meeting notes (e.g. "Notes by Gemini"), never store raw

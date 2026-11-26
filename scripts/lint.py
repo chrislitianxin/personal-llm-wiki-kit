@@ -4,8 +4,9 @@ Wiki consistency linter — the close-out gate for the personal-llm-wiki-kit.
 
 Catches the mechanical failure modes that recur when an LLM maintains a wiki:
 broken `../sources` links, dangling `[[wikilinks]]`, invalid frontmatter enums,
-and index drift. Wire it into the ingest / distill / bootstrap close-out (see
-CLAUDE.md "Maintenance hygiene") so autonomous passes self-validate.
+index drift, and schema-v2 history splits. Wire it into the ingest / distill /
+bootstrap close-out (see CLAUDE.md "Maintenance hygiene") so autonomous passes
+self-validate.
 
 Usage:
   python3 scripts/lint.py [--wiki-root /path/to/wiki] [--owner <handle>] [--json]
@@ -130,6 +131,15 @@ def main():
         tm = re.search(r"^relationship_tier:\s*(\S+)", fm, re.MULTILINE)
         if tm and tm.group(1) not in TIER_ENUM:
             issues.append(("bad-tier-enum", rel, tm.group(1)))
+
+        # 4b. split pages (schema v2) keep Status / Recent activity as current state only
+        hm = re.search(r"^history:\s*(\S+)", fm, re.MULTILINE)
+        if hm:
+            if hm.group(1) not in slugs:
+                issues.append(("missing-history-file", rel, hm.group(1)))
+            sec = re.search(r"\n## (?:Status|Recent activity)\n(.*?)(?=\n## |\Z)", text, re.DOTALL)
+            if sec and len(sec.group(1)) > 3000:
+                issues.append(("status-too-long", rel, f"{len(sec.group(1))} chars; move dated entries to {hm.group(1)}.md"))
 
     # 5. index coverage — every project/repo/concept page appears in index.md
     idx = read(os.path.join(root, "index.md")) if os.path.isfile(os.path.join(root, "index.md")) else ""

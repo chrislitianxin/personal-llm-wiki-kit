@@ -111,11 +111,38 @@ The usual failure mode of the Slack pass is *missing channels*: `slack_list_chan
 only returns channels you've already joined, and search results paginate. The
 cron therefore enumerates via `slack_search_channels` (substring match on the
 product keyword, following `next_cursor` to the end, public + private), unions
-the result with a **known-channels backstop** pinned in `CLAUDE.md`
-(Configuration → Slack channels), and surfaces any channel it *couldn't* read
-rather than silently dropping it. The backstop exists because a partial scan
-otherwise drops private channels and the freshly-created ones a nightly most
-often misses.
+the result with a **known-channels backstop** pinned in `wiki/meta/slack-channels.md`,
+and surfaces any channel it *couldn't* read rather than silently dropping it. The
+backstop exists because a partial scan otherwise drops private channels and the
+freshly-created ones a nightly most often misses. The list lives outside `CLAUDE.md`
+because the nightly appends to it and is forbidden to modify `CLAUDE.md`. Per-project
+channels the user is a member of (an optional naming pattern in the same file) are
+scanned in full every run.
+
+## Status vs history (schema v2)
+
+A project page's `## Status` that collects dated bullets every night grows without
+bound, and readers stop finding the current state. Schema v2 splits it: dated entries
+go to `wiki/projects/<slug>.history.md` (newest first, append-only), and Status is
+rewritten as current state in under ~1,500 characters. The parent page opts in with
+`history: <slug>.history` in its frontmatter; pages without it keep the v1 behaviour.
+`lint.py` checks the history file exists and that a split Status stays under 3,000
+characters. Repo pages split "Recent activity" the same way.
+
+## Run health (nightly)
+
+The nightly has three ways to lose work silently, and guards for each:
+- **A skipped night.** The window starts at the last logged run (read from 90 days of
+  `log.md`), not now − 24h. If no run is found, the window is a 30-day floor and the
+  inbox says coverage before it is unverified.
+- **A crashed run.** The log entry is written even on a partial run, marked `PARTIAL`.
+  The inbox reports expected vs logged runs, and treats a run whose `lastRunAt`
+  advanced without a log entry as a crash, not a missed dispatch.
+- **A wide catch-up window.** Every cap and deferral is declared in the inbox, so a
+  truncated run does not read as full coverage.
+
+`Processed …` lines start each field with the bare id, and readers parse only the
+leading token, so annotations added by a past run cannot break deduplication.
 
 ## People allowlist (hard rule #5)
 

@@ -1,5 +1,6 @@
 <!--
-schema_version: 1 (per ADR-005). Bump when adding a non-trivial new field to any
+schema_version: 2 (per ADR-005). v2: optional `history:` field on project/repo pages;
+Status is current state only. Bump when adding a non-trivial new field to any
 page template. Existing pages without the new field still validate.
 
 Installed from personal-llm-wiki-kit; keep this line, it is the marker that lets
@@ -22,7 +23,7 @@ Treat `sources/` as immutable input.
 <WIKI_ROOT>/
 ├── CLAUDE.md          this file
 ├── index.md           catalog of all wiki pages — read FIRST when answering queries
-├── log.md             append-only ops log
+├── log.md             append-only ops log, last ~90 days (older entries move to log-archive/)
 ├── now.md             auto-regenerated priority brief — the "orient me" answer (see Brief workflow)
 │
 ├── sources/           immutable inputs — read-only
@@ -40,7 +41,8 @@ Treat `sources/` as immutable input.
     ├── concepts/      cross-project concepts (<product>-architecture, sse-events,
     │                  <concept-slug>, <project-slug>, ORE, etc.)
     ├── people/        rich profiles for ~20 regular collaborators
-    └── decisions/     dated ADRs synthesized from threads/PRs/docs
+    ├── decisions/     dated ADRs synthesized from threads/PRs/docs
+    └── meta/          wiki config and design notes (slack-channels.md: what the nightly scans)
 ```
 
 ## Hard rules
@@ -92,6 +94,7 @@ started: 2025-11
 shipped:
 related_repos: [<backend-repo>, <frontend-repo>, <gateway-repo>]
 related_concepts: [<concept-slug>, sse-events]
+history: <project-slug>.history  # optional (schema v2); set once Status has been split
 sources:
   - sources/docs/<project-slug>/PRD.md
   - sources/docs/<project-slug>/TDD.md
@@ -106,7 +109,10 @@ updated: 2026-05-25
 2-3 sentences. The user-facing pitch, not the implementation.
 
 ## Status
-Where it is right now. One paragraph.
+Where it is right now. One paragraph, rewritten in place, under ~1,500 characters. No dated log here.
+If the page has a `history: <slug>.history` frontmatter field, dated entries go at the top of
+`<slug>.history.md` (newest first), then Status is rewritten to match. Pages without the field
+keep the old behaviour until they are split.
 
 ## Scope
 - Bullet list of what's in/out
@@ -159,7 +165,37 @@ Only list ones the user is currently working on.
 
 ## Recent activity
 1-3 bullets — major changes in the last few weeks. Don't list every commit.
+With `history: <repo>.history` in frontmatter, dated PR-scan entries go to `<repo>.history.md`
+and this section stays a short current-state summary.
 ```
+
+### `wiki/projects/<slug>.history.md` (and `wiki/repos/<repo>.history.md`)
+
+Split a page's dated Status entries out when Status grows past ~1,500 characters:
+move them verbatim into the history file, set `history: <slug>.history` on the parent,
+rewrite Status as current state, and add the history file to `index.md`.
+`scripts/lint.py` flags a `history:` value with no file, and a split page whose
+Status / Recent activity is over 3,000 characters.
+
+```markdown
+---
+slug: <project-slug>.history
+type: history
+parent: <project-slug>
+updated: 2026-05-25
+---
+
+# <Project Slug> — status history
+
+> Dated status entries for [[<project-slug>]], newest first.
+
+## Entries
+
+- **2026-05-24: staged rollout confirmed; QA gate moved to phase 2.** <what happened, with citations>
+- **2026-05-12: design landed.** <...>
+```
+
+Entries are append-only at the top. Correct a wrong entry by adding a new one.
 
 ### `wiki/concepts/<slug>.md`
 
@@ -300,12 +336,15 @@ This is the nightly job. See `scheduled-tasks/wiki-nightly/` (if configured).
 
 1. Read `index.md` first — it's the catalog.
 2. Identify candidate pages (projects, concepts, people, decisions). Read them.
-3. If the answer requires a source-level detail, drill into `sources/`.
-4. Answer with citations: `[[project]]`, `[[person]]`, `[source.md](path)`.
-5. If the answer is itself valuable synthesis (a comparison, a timeline, an analysis),
+3. If a page has a `history:` frontmatter field, its Status is current state only and the dated
+   entries are in `<slug>.history.md`. Open the history file for timeline, "what happened",
+   "when did X" or "what was decided at <meeting>" questions.
+4. If the answer requires a source-level detail, drill into `sources/`.
+5. Answer with citations: `[[project]]`, `[[person]]`, `[source.md](path)`.
+6. If the answer is itself valuable synthesis (a comparison, a timeline, an analysis),
    offer to file it back as a new page — comparisons go in `wiki/concepts/`,
    timelines in `wiki/decisions/` or `wiki/projects/`.
-6. Append to `log.md`: `## [YYYY-MM-DD] query | <one-line question>`.
+7. Append to `log.md`: `## [YYYY-MM-DD] query | <one-line question>`.
 
 ### Brief (regenerate `now.md` — the "orient me" answer)
 
@@ -398,10 +437,7 @@ to `wiki/inbox.md` as a suggestion for the user.
   - **<Pod / sub-team 1>** — <scope>
   - **<Pod / sub-team 2>** — <scope> _(user is here)_
   - **<Pod / sub-team 3>** — <scope>
-- **Slack channels**: distill from **every** channel whose name contains `<product>` as a **substring, anywhere** (case-insensitive — includes `prj-*-<product>-*` channels, not just `#<product>-*`), plus the user's DMs and threads where the user is @-mentioned. Enumerate exhaustively — search ALL channels, paginate to the end, include public + private; never rely on only-joined / first-page results. See wiki-nightly SKILL PASS 1 for the method.
-  - **Known-channels backstop** (high-signal channels to always scan even if search misses them — pin channel IDs so reads don't depend on search; append any newly-seen work-relevant `*<product>*` channel here as the cron discovers it):
-    - `#<your-channel>` (<channel-id>), `#<your-channel>` (<channel-id>), ...
-    - _Exclude (noise — do NOT distill):_ test / sandbox / social channels and description-only false positives.
+- **Slack channels**: the product keyword(s), per-project channel pattern, pinned-ID backstop list and exclusions live in [wiki/meta/slack-channels.md](wiki/meta/slack-channels.md). The nightly reads and appends to it; queries do not need it. (Kept out of this file because the nightly must never modify CLAUDE.md.)
 - **Announcement sweep** (per ADR-006, impact-filtered): `#<your-channel>`, `#<your-channel>`, ... — surface only what matches the user's repos/projects/team + high-impact vocabulary; never raw-distill.
 - **Calendar lookahead** (per ADR-006): next 7 days, meetings needing prep only.
 - **Repos in scope**: <repo1>, <repo2>, ... — order = ingest priority for PR scans.
@@ -419,7 +455,7 @@ to `wiki/inbox.md` as a suggestion for the user.
   - **<pod-c>** — tool coverage, ops readiness, eval quality, artifact gen
   - **<pod-a>** (Lead <PERSON_NAME>) — <pod-a scope> — _<YOUR_NAME> is here_
   - **<pod-b>** (Lead <PERSON_NAME>) — <pod-b scope>
-- **Slack channels**: distill from channels matching `*<product>*` + user's DMs + threads where user is @-mentioned.
+- **Slack channels**: see [wiki/meta/slack-channels.md](wiki/meta/slack-channels.md).
 - **Announcement sweep** (impact-filtered): `#<your-channel>`, `#<your-channel>`, `#<your-channel>`, `#<your-channel>`, `#<your-channel>`, `#<your-channel>`, `#<your-channel>`, `#<your-channel>`, `#<your-channel>`.
 - **Repos in scope**: <backend-repo>, <frontend-repo>, <gateway-repo>, <mcp-repo>, <web-repo>. Order = ingest priority for PR scans.
 
