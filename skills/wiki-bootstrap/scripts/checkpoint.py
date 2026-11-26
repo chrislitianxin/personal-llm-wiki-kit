@@ -105,7 +105,7 @@ def regen_index(target: Path) -> int:
                 continue
             fm, body = split_frontmatter(p.read_text(errors="replace"))
             desc = descriptor(sub.rstrip("s"), fm, body)
-            line = f"- [[{p.stem}]]" + (f" — {desc}" if desc else "")
+            line = f"- [{p.stem}](wiki/{sub}/{p.name})" + (f" — {desc}" if desc else "")
             by_type[sub].append(line)
             count += 1
 
