@@ -13,10 +13,11 @@ the schema is yours, the Configuration block is what you replace.
 | Piece | Purpose | Trigger |
 |---|---|---|
 | `skills/wiki-bootstrap/` | Stand up a brand-new wiki from scratch in an empty dir; idempotent BFS over the page link graph | `/wiki-bootstrap` |
+| `skills/wiki-bootstrap/SETUP.md` | Greenfield "fresh-machine" walkthrough — bootstrap from the interview + generate your own nightly cron (complements INSTALL.md's copy-and-edit path) | read once |
 | `skills/wiki-ingest/` | Take a single source (Confluence, Drive, local file, pasted text) → snapshot + propagate to touched pages | `/wiki-ingest <url>` |
 | `skills/wiki-query/` | Answer a question grounded in the wiki, sensitivity-aware; routes "what should I work on" to the auto-regenerated `now.md` priority brief | `/wiki-query <q>` |
 | `skills/wiki-inbox/` | Triage the nightly cron's overnight output item-by-item | `/wiki-inbox` |
-| `scheduled-tasks/wiki-nightly/` | The cron job — Slack distill + announcement sweep + PR ingest + drift check + calendar lookahead | runs at 04:09 weekdays |
+| `scheduled-tasks/wiki-nightly/` | The cron job — Slack distill + announcement sweep + PR ingest + Drive meeting-notes ingest + drift check + calendar lookahead | runs at 04:09 weekdays |
 | `templates/CLAUDE.md.tmpl` | The wiki schema itself — hard rules, page templates, workflows. Replaces the wiki's "constitution" | one-time copy + edit |
 | `scripts/lint.py` | Close-out validator — broken `../sources` links, dangling `[[wikilinks]]`, bad frontmatter enums, index drift. Wire into every write op (CLAUDE.md "Maintenance hygiene") | `python3 scripts/lint.py` |
 

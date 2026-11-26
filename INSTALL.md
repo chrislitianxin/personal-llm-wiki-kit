@@ -90,6 +90,16 @@ Then **register it as a scheduled task** in Claude Code:
    not in the pre-approved list. (Found the hard way; see ADR in your wiki's
    log once it's running.)
 
+The nightly runs several ingest passes; each is **skipped (and noted in the inbox)
+if its connector is absent**, so connect only what you want it to use: **Slack MCP**
+(distill + announcement sweep), **Google Drive MCP** (meeting-notes ingest — distills
+"Notes by Gemini"-style docs), **Calendar MCP** (lookahead), and the **`gh` CLI** for
+PR ingest (`gh auth status`).
+
+Also fill the **Configuration → Slack channels** block in your `CLAUDE.md` — the
+nightly enumerates `*<product>*` channels exhaustively but unions them with the
+"known-channels backstop" list there, so pin your high-signal (esp. private) channels.
+
 ## 5. Bootstrap the wiki
 
 ```
@@ -100,6 +110,11 @@ Point it at your `$DOCS_ROOT`. It will scan, interview you for the rest, then
 fan out (BFS over the page link graph) drafting + adversarially verifying
 pages until a gap scan comes back clean. Plan ~30 min for a first pass on a
 ~30-doc corpus.
+
+> **Greenfield alternative:** for a fresh machine with no existing docs pipeline,
+> [`skills/wiki-bootstrap/SETUP.md`](skills/wiki-bootstrap/SETUP.md) walks the
+> interview-driven bootstrap end to end (and how to generate your own nightly cron
+> instead of copying the one in step 4).
 
 ## Smoke test (5 minutes, after install)
 

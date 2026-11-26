@@ -395,7 +395,10 @@ to `wiki/inbox.md` as a suggestion for the user.
   - **<Pod / sub-team 1>** — <scope>
   - **<Pod / sub-team 2>** — <scope> _(user is here)_
   - **<Pod / sub-team 3>** — <scope>
-- **Slack channels**: distill from channels matching `*<product>*` + user's DMs + threads where user is @-mentioned.
+- **Slack channels**: distill from **every** channel whose name contains `<product>` as a **substring, anywhere** (case-insensitive — includes `prj-*-<product>-*` channels, not just `#<product>-*`), plus the user's DMs and threads where the user is @-mentioned. Enumerate exhaustively — search ALL channels, paginate to the end, include public + private; never rely on only-joined / first-page results. See wiki-nightly SKILL PASS 1 for the method.
+  - **Known-channels backstop** (high-signal channels to always scan even if search misses them — pin channel IDs so reads don't depend on search; append any newly-seen work-relevant `*<product>*` channel here as the cron discovers it):
+    - `#<your-channel>` (<channel-id>), `#<your-channel>` (<channel-id>), ...
+    - _Exclude (noise — do NOT distill):_ test / sandbox / social channels and description-only false positives.
 - **Announcement sweep** (per ADR-006, impact-filtered): `#<your-channel>`, `#<your-channel>`, ... — surface only what matches the user's repos/projects/team + high-impact vocabulary; never raw-distill.
 - **Calendar lookahead** (per ADR-006): next 7 days, meetings needing prep only.
 - **Repos in scope**: <repo1>, <repo2>, ... — order = ingest priority for PR scans.

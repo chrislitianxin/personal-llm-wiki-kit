@@ -49,11 +49,14 @@ run:
 ## [YYYY-MM-DD] distill | nightly | ...
 Processed Slack thread timestamps: ts1, ts2, ...
 Processed PR numbers: repo#num, repo#num, ...
+Processed Drive note IDs: fileId, fileId, ...
 ```
 
-Build `seen_slack_ts` and `seen_pr_ids` sets in memory, skip anything in
-them. No state file means no state-file rot, no migration story, no race
-conditions. ADR-001 in the reference wiki captures this design.
+Build `seen_slack_ts`, `seen_pr_ids`, and `seen_drive_ids` sets in memory, skip
+anything in them. No state file means no state-file rot, no migration story, no
+race conditions. ADR-001 in the reference wiki captures this design. Each new
+ingest source the cron grows just adds one more `Processed …` line + `seen_*`
+set — the log tail stays the single source of truth.
 
 ## Sensitivity model (hard rule #6, ADR-002)
 
@@ -88,6 +91,31 @@ platform-announcements, etc.) but **only surfaces items matching the user's
 repos/projects/pod + high-impact vocabulary**. The Configuration block in
 `CLAUDE.md` defines the filter dictionary. Without this gate, the inbox
 becomes noise.
+
+## Drive meeting-notes ingest (nightly PASS 2b, distill-only)
+
+The cron pulls auto-generated meeting notes from Google Drive (e.g. "Notes by
+Gemini" docs) and **distills** them — never storing the verbatim transcript
+(they run 8 KB–350 KB and are mostly filler; storing raw would violate hard
+rule #1). Only the notes (Summary / Decisions / Next steps + who-said-what) are
+snapshotted to `sources/meetings/`, then analyzed like any manual ingest. Two
+guards keep it idempotent: the `seen_drive_ids` set (from the log tail) and a
+`grep -rl "<file_id>" sources/` existence check. A low-signal title filter skips
+routine formats (standups, office hours, socials, other people's 1:1s). Decisions
+surfaced by a single meeting go to the inbox as ADR *candidates* — the cron does
+not auto-file decision pages.
+
+## Exhaustive Slack channel enumeration (nightly PASS 1)
+
+The usual failure mode of the Slack pass is *missing channels*: `slack_list_channels`
+only returns channels you've already joined, and search results paginate. The
+cron therefore enumerates via `slack_search_channels` (substring match on the
+product keyword, following `next_cursor` to the end, public + private), unions
+the result with a **known-channels backstop** pinned in `CLAUDE.md`
+(Configuration → Slack channels), and surfaces any channel it *couldn't* read
+rather than silently dropping it. The backstop exists because a partial scan
+otherwise drops private channels and the freshly-created ones a nightly most
+often misses.
 
 ## People allowlist (hard rule #5)
 
