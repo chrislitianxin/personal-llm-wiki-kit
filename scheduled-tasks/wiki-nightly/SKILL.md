@@ -7,7 +7,7 @@ Operate as the maintainer of the personal LLM wiki at <WIKI_ROOT>/.
 
 FIRST: Read <WIKI_ROOT>/CLAUDE.md. It defines the schema, page formats, hard rules (especially "Slack is distill-only, never store raw") and workflows. Follow it strictly. Its **Configuration** block gives this task the user, the team structure, the announcement channels, the repos in scope, and the people whose meetings need calendar prep. Also read `<WIKI_ROOT>/wiki/meta/slack-channels.md`. It holds the product keyword(s) for channel discovery (written `<product>` below), the per-project channel pattern, the known-channels backstop and the exclusions. If that file is missing, run PASS 1 on DMs and @-mentions only, and say in the inbox that no channel config exists.
 
-STATUS vs HISTORY (schema v2): every pass that updates a project or repo page follows this rule. If the page's frontmatter has `history: <slug>.history`, add the dated entry at the top of `wiki/projects/<slug>.history.md` (or `wiki/repos/`), under `## Entries`, in the bullet style of the entries already there, and bump that file's `updated:`. Before adding it, look at the entries for the same date. If one already cites the same source (PR, thread permalink or Drive file id), update that entry in place instead of adding a second one. A re-pulled window must not duplicate entries. Then rewrite the page's Status (or the repo's "Recent activity") as current state only: one short block, under ~1,500 characters, ending with the `[[<slug>.history]]` pointer. Never append dated bullets to Status on those pages. Pages without `history:` keep the old behaviour.
+STATUS vs HISTORY (schema v2): every pass that updates a project or repo page follows this rule. If the page's frontmatter has `history: <slug>.history`, add the dated entry at the top of `wiki/projects/<slug>.history.md` (or `wiki/repos/`), under `## Entries`, in the bullet style of the entries already there, and bump that file's `updated:`. Entries are append-only (see CLAUDE.md). Before adding one, look at the entries for the same date. If one already cites the same source (PR, thread permalink or Drive file id), do not add another; an earlier run already recorded it. If the source carries something new, add a new entry that says so. Then rewrite the page's Status (or the repo's "Recent activity") as current state only: one short block, under ~1,500 characters, ending with the `[[<slug>.history]]` pointer. Never append dated bullets to Status on those pages. Pages without `history:` keep the old behaviour.
 
 SECOND (idempotency, per ADR-001): before doing any work, read the last **90 days** of `<WIKI_ROOT>/log.md`. Read 90 days, not 30, so a long gap does not fall off the end of the read (see THIRD). For each `distill | nightly` entry, parse these lines:
   `Processed Slack thread timestamps: ts1, ts2, ...`
@@ -21,16 +21,22 @@ Build three sets: `seen_slack_ts`, `seen_pr_ids` and `seen_drive_ids`. Skip any 
   - Drive ids: `^[A-Za-z0-9_\-]{20,}`
 Do not assume a field is a bare id.
 
-THIRD (gap-aware window, one per pass): the windowed passes are 1 and 1b (Slack), 2 (PRs) and 2b (Drive). Each gets its own `WINDOW_START`: 00:00 local on the date of the most recent `distill | nightly` entry in the 90-day read in which **that pass completed**. A pass completed in an entry unless the entry's header lists it as skipped (`PARTIAL: skipped 1,1b (Slack MCP unavailable)`, see APPEND below). Read an older `PARTIAL` header that names no passes as "all windowed passes skipped". This way a run that skipped a pass (cron didn't fire, laptop asleep, MCP down, placeholder config, out of time, crash) does not move that pass's window, and the next run re-pulls from the pass's last completed date. The `seen_*` sets make the wider re-pull safe. Passes 3 (drift) and 4 (calendar) are not windowed.
+THIRD (gap-aware window, one per pass): the windowed passes are 1 and 1b (Slack), 2 (PRs) and 2b (Drive). Each gets its own `WINDOW_START`: 00:00 local on the date of the most recent `distill | nightly` entry in the 90-day read in which **that pass completed**. A pass completed in an entry unless the entry's header lists it as skipped (`PARTIAL: skipped 1,1b (Slack MCP unavailable)`, see APPEND below). Read an older `PARTIAL` header that names no passes as "all windowed passes skipped". This way a run that skipped a pass (cron didn't fire, laptop asleep, MCP down, out of time, crash) does not move that pass's window, and the next run re-pulls from the pass's last completed date. The `seen_*` sets make the wider re-pull safe. Passes 3 (drift) and 4 (calendar) are not windowed.
+
+**Off is not skipped.** A pass the user has not set up is **off**, not skipped. Off passes are not marked `PARTIAL`, do not count in run health, and need no window. A pass is off when:
+  - it is listed under CLAUDE.md "Configuration → Nightly passes off" (e.g. `2b` for a user without a Drive notetaker), or
+  - its config is empty or still holds `<placeholders>`: the announcement list for 1b, "Repos in scope" for 2. For PASS 1, a placeholder product keyword turns off only the channel scan; DMs and @-mentions still run, so PASS 1 completes.
+A pass that is not off but cannot run (MCP not connected, `gh` not authenticated, out of time, crash) is **skipped** and marks the entry `PARTIAL`. When an off pass is turned on, it has no completed entry, so its first run uses the 30-day floor below. List off passes in one inbox line ("Off: 2b (Configuration)"), not as warnings.
 
 **No 24h fallback.** If no entry in the 90-day read completed a pass (no nightly at all, or every entry skipped it), set that pass's `WINDOW_START` to now − 30 days, cap the pass at that, and say at the top of the inbox which passes run on this **30-day floor** and that coverage before it is unverified. A longer outage needs a wider window, never a narrower one. On the very first run of a new wiki, say that instead.
 
 **Report run health in the inbox.** A run that fired but did nothing is invisible otherwise. With the default weekday-only schedule (`0 4 * * 1-5`):
+  - Off passes (see above) are not counted.
   - Weekends are skipped by design. A Monday run legitimately spans Fri 00:00 → Mon. Do NOT report Sat/Sun as missed nights.
   - Compute the **expected run dates** between the oldest `WINDOW_START` and now from the task's cron. Compare them with the `distill | nightly` entries present, and report `N expected runs, M complete, P partial, K missing (dates)`.
   - A run that **fired but produced no log entry** (the task's `lastRunAt` advanced and no entry appeared) is a crash or a timeout, not a missed dispatch. Say which, if you can tell them apart. Never assert "the cron did not fire" without checking. If the scheduled-tasks MCP is available, `list_scheduled_tasks` gives `lastRunAt`, `nextRunAt` and `enabled` for `wiki-nightly`. Use it rather than inferring.
 
-**Always write the log entry (checkpoint rule).** The `Processed …` lines keep the next run from redoing work, so every run appends its entry, including a run that is cut short. If any windowed pass was skipped or not finished, for any reason, the header carries `PARTIAL: skipped <pass numbers> (<reason>)`. A crashed run that logs nothing makes the next run redo work and look like a dispatch failure. If you are running low on context or time, stop collecting and go straight to writing the log and the inbox. Never exit without an entry.
+**Always write the log entry (checkpoint rule).** The `Processed …` lines keep the next run from redoing work, so every run appends its entry, including a run that is cut short. If any windowed pass that is not off was skipped or not finished, the header carries `PARTIAL: skipped <pass numbers> (<reason>)`. A crashed run that logs nothing makes the next run redo work and look like a dispatch failure. If you are running low on context or time, stop collecting and go straight to writing the log and the inbox. Never exit without an entry.
 
 **Gap-run discipline (window > 2 days).** A wide window is denser than a nightly one (a 7-day catch-up can meet the PR filter 90 times), so cost-control the passes and say so:
   - Do user-authored PRs and the user's own meetings first, then the rest.
@@ -43,7 +49,7 @@ Do the following passes, in order:
 PASS 1 — Slack distill (distill, never store raw):
   - Use the Slack MCP tools if available (slack_search_channels for channel discovery, slack_list_channels, slack_read_messages, slack_get_thread, slack_list_users, or your environment's equivalents).
   - If the Slack MCP is NOT connected, skip this pass and PASS 1b, mark both skipped in the log header, note in the inbox that Slack ingest was skipped because the MCP is unavailable, and continue to PASS 2.
-  - If the product keyword in `slack-channels.md` is still `<product>` or another `<placeholder>`, skip the channel scan (DMs and @-mentions still run), mark PASS 1 skipped, and say so in the inbox.
+  - If the product keyword in `slack-channels.md` is still `<product>` or another `<placeholder>`, the channel scan is off. DMs and @-mentions still run, and PASS 1 counts as completed. Add it to the inbox "Off" line.
   - Otherwise, pull from `WINDOW_START` → now (see THIRD) from: (a) every Slack channel whose name contains "<product>" as a **substring anywhere** (case-insensitive, not a `#<product>-*` prefix match, so `prj-*-<product>-*` channels count too), (b) all DMs, and (c) threads where the user is @-mentioned.
   - **Per-project channels the user is a member of are never long tail.** If `slack-channels.md` names a per-project channel pattern (e.g. `#<product>-prj-*`), scan every matching channel the user is a **member** of in full over the whole window. Enumerate them by membership rather than from the backstop list, and never file them under "the long tail was empty". If one can't be read, report it as a visible gap. Scope cuts and "you are blocking us" messages tend to land only in these channels.
   - **Enumerate channels exhaustively.** Missing channels is the most common failure of this pass.
@@ -62,7 +68,7 @@ PASS 1 — Slack distill (distill, never store raw):
 
 PASS 1b — Announcement sweep (impact-filtered, distill-only, per ADR-006):
   - If the Slack MCP is unavailable, skip (see PASS 1).
-  - Scan `WINDOW_START` → now (see THIRD) of the cross-cutting channels listed under CLAUDE.md "Configuration → Announcement sweep". The `*<product>*` filter does not catch these. If the list is empty or still holds `<placeholders>`, skip this pass, mark it skipped, and say so in the inbox.
+  - Scan `WINDOW_START` → now (see THIRD) of the cross-cutting channels listed under CLAUDE.md "Configuration → Announcement sweep". The `*<product>*` filter does not catch these. If the list is empty or still holds `<placeholders>`, this pass is off (see THIRD).
   - **Surface a message ONLY IF it matches the user's impact area.** Cast a broad net and filter narrowly. Distilling everything in these channels would flood the inbox. A message matches when it has:
     - a repo name from CLAUDE.md "Configuration → Repos in scope" (see wiki/repos/), OR
     - a project slug or team term (see wiki/projects/ and the team structure in CLAUDE.md "Configuration"), OR
@@ -74,17 +80,17 @@ PASS 1b — Announcement sweep (impact-filtered, distill-only, per ADR-006):
   - DISCARD the raw text afterwards. Anything that does not match the filter is ignored and never stored.
 
 PASS 2 — PR ingest (related PRs only):
-  - If "Configuration → Repos in scope" is empty or still holds `<placeholders>`, skip this pass, mark it skipped, and say so in the inbox. Do the same if the `gh` CLI is not authenticated.
+  - If "Configuration → Repos in scope" is empty or still holds `<placeholders>`, this pass is off (see THIRD). If the `gh` CLI is not authenticated, skip this pass, mark it skipped, and say so in the inbox.
   - For each repo in CLAUDE.md "Configuration → Repos in scope", in the listed order:
     - Use `gh pr list` (with --search and --json) to find PRs since `WINDOW_START` (see THIRD) that relate to the user: authored by them, or with them as a reviewer or requested reviewer. Skip PRs that don't meet this filter.
     - **Idempotency (ADR-001):** for each qualifying PR, build the id `f"{repo}#{pr.number}"`, using the repo exactly as written in "Repos in scope" (`repo` or `owner/repo`). If it is in `seen_pr_ids`, SKIP it.
     - Track newly processed PR ids in `processed_pr_ids_this_run` for the log entry.
-    - For each remaining PR, snapshot the body and review comments to <WIKI_ROOT>/sources/prs/<repo>/<YYYY-MM-DD>-<num>-<slug>.md. If that file already exists (an earlier run wrote it and stopped before logging), overwrite it.
+    - For each remaining PR, first look for an existing snapshot of it: `ls sources/prs/<repo>/*-<num>-*.md`. If one exists, an earlier run wrote it and stopped before logging. Do not write another or overwrite it; use the existing snapshot for the updates below. Otherwise write a new snapshot of the body and review comments to <WIKI_ROOT>/sources/prs/<repo>/<YYYY-MM-DD>-<num>-<slug>.md.
     - Update wiki/repos/<repo>.md "Recent activity" with a one-liner referencing the PR (see STATUS vs HISTORY).
     - If the PR touches a known project (project slugs from wiki/projects/ in the title or body), update that project's Status as well.
 
 PASS 2b — Drive meeting-notes ingest (auto-generated meeting notes, e.g. "Notes by Gemini"; distill-only):
-  - Use the Google Drive MCP (`search_files`, `get_file_metadata`, `read_file_content`). If it is unavailable, skip this pass, mark it skipped, and note "Drive meeting-notes ingest skipped: MCP unavailable" in the inbox.
+  - Use the Google Drive MCP (`search_files`, `get_file_metadata`, `read_file_content`). If `2b` is in "Nightly passes off", this pass is off. Otherwise, if the MCP is unavailable, skip this pass, mark it skipped, and note "Drive meeting-notes ingest skipped: MCP unavailable" in the inbox.
   - List query: `title contains 'Notes by Gemini' and modifiedTime > '<WINDOW_START as RFC3339 UTC, e.g. 2026-06-29T00:00:00Z>'`. Adjust the title match to your notetaker's naming. Do NOT restrict by owner, so meetings merely shared with the user are included. Follow `nextPageToken` to the end, and pass `excludeContentSnippets: true` on the listing.
   - **Idempotency (ADR-001):** if a result's Drive file `id` is in `seen_drive_ids`, SKIP it. Track newly processed ids in `processed_drive_ids_this_run`.
   - **Existing snapshot, not logged:** check `grep -rl "<file_id>" sources/` (the `file_id` is in snapshot frontmatter). If a snapshot exists under `sources/meetings/` or `sources/drive/` but the id is NOT in `seen_drive_ids`, an earlier run wrote it and stopped before its analysis was logged. Do not fetch the file again. Run the analysis step below from the existing snapshot, then add the id to `processed_drive_ids_this_run`. Never write a second snapshot for the same file.
@@ -142,7 +148,7 @@ APPEND to <WIKI_ROOT>/log.md a single entry (per ADR-001):
 
   one-paragraph summary
 
-The three `Processed ...` lines are MANDATORY. They drive the dedup on the next run. Write them **even on a partial run** (see the checkpoint rule). Add the `PARTIAL` suffix whenever a windowed pass (1, 1b, 2, 2b) was skipped or cut short, listing those passes, e.g. `PARTIAL: skipped 1,1b (Slack MCP unavailable)`.
+The three `Processed ...` lines are MANDATORY. They drive the dedup on the next run. Write them **even on a partial run** (see the checkpoint rule). Add the `PARTIAL` suffix whenever a windowed pass (1, 1b, 2, 2b) that is not off was skipped or cut short, listing those passes, e.g. `PARTIAL: skipped 1,1b (Slack MCP unavailable)`. Off passes never appear in it.
 
 **Format the `Processed` lines for machine re-reading.** Each field starts with the bare identifier. Put any annotation after the id in a single parenthesis (`<repo>#123 (SNAPSHOTTED)`), and never let one field's prose run into the next field. Record skips on a separate line (`Skipped Drive IDs: <id> (low-signal: Lunch & Learn)`) rather than appending sentences to the processed list.
 

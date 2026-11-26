@@ -134,8 +134,10 @@ characters. Repo pages split "Recent activity" the same way.
 The nightly has three ways to lose work silently, and guards for each:
 - **A skipped night or pass.** Each windowed pass (Slack, PRs, Drive) starts at the last
   run that completed it, read from 90 days of `log.md`, not at now − 24h. A run that
-  skips a pass (MCP down, placeholder config, out of time) lists it in a
-  `PARTIAL: skipped …` header, so that pass's window does not move. A pass with no
+  skips a pass (MCP down, out of time, crash) lists it in a
+  `PARTIAL: skipped …` header, so that pass's window does not move. A pass the user
+  has not set up (listed under "Nightly passes off", or with placeholder config) is
+  off: never `PARTIAL`, not counted in run health. A pass with no
   completed run in 90 days uses a 30-day floor, and the inbox says coverage before it
   is unverified.
 - **A crashed run.** The log entry is written even on a partial run. The inbox reports

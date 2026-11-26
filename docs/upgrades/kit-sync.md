@@ -81,7 +81,7 @@ Not fixed in that commit: writing-rule hits in `docs/gbrain-review.md` (added by
 
 ## Second review (PR #9)
 
-A review of the open PR kept 17 findings and routed 1 to another PR. All 17 are fixed. Two were wrong claims in this document (what PR #2 adds, and which files predate the branch), corrected above. The rest:
+A review of the open PR kept 17 findings and routed 1 to another PR. All 17 are fixed; the delta review below reworked two of those fixes (history dedup, index glosses) and added two more. Two were wrong claims in this document (what PR #2 adds, and which files predate the branch), corrected above. The rest:
 
 | Area | Finding | Fix |
 |---|---|---|
@@ -89,7 +89,7 @@ A review of the open PR kept 17 findings and routed 1 to another PR. All 17 are 
 | Nightly | No window rule when every entry in 90 days is `PARTIAL`. | A pass with no completed entry in 90 days uses the 30-day floor. |
 | Nightly | The PR-id regex had no `/`, so `owner/repo#N` ids never deduplicated. | Regex accepts `owner/repo`. |
 | Nightly | A Drive snapshot written just before a crash was skipped forever by the `sources/` dedup, so its analysis never ran. | A snapshot whose id is not in the log is analysed from the snapshot. |
-| Nightly | A re-pulled window added duplicate history entries. | Same date + same source updates the entry in place. |
+| Nightly | A re-pulled window added duplicate history entries. | An entry with the same date and source is not added again (entries stay append-only). |
 | Nightly | PASS 4 read stakeholders from a field the template lacked. | `Calendar prep people` added to the template Configuration. |
 | Nightly | Stack-specific keywords in the announcement filter. | Replaced with generic ones (CI, build system, dependency upgrade, infrastructure change). |
 | Install | `scaffold.py` created no `wiki/meta/`, so the SETUP path failed to copy `slack-channels.md`. | `meta` added to the scaffolded folders. |
@@ -98,10 +98,21 @@ A review of the open PR kept 17 findings and routed 1 to another PR. All 17 are 
 | `lint.py` | `## Status` headings with trailing text or spaces, a long Recent activity after a short Status, and `##` lines inside code fences were mis-measured. | Every matching section is measured, with fenced code ignored for heading detection; trailing blank lines no longer count. |
 | `lint.py` | `wiki/...` links in `index.md` were never checked. | They are now resolved; missing targets are `broken-link`. |
 | `checkpoint.py` | Index links broke on names with spaces, parens, `]` or `#`. | Labels are escaped and paths URL-quoted; lint decodes them. |
-| `checkpoint.py` | Regenerating the index replaced hand-written glosses. | Existing glosses are kept for pages already listed. |
+| `checkpoint.py` | Regenerating the index replaced hand-written glosses. | See the delta review below. |
 | Docs | `docs/gbrain-review.md` and the nightly broke the writing rules (filler words, multi-dash sentences, framing lines, process narration). | Rewritten. |
 
 Routed to PR #5: its `archive_log.py` defaults to 30 days against this branch's 90-day log read.
+
+### Delta review
+
+A review of the fixes above confirmed 14 of 15 and found 4 new issues. All 4 are fixed.
+
+| Area | Finding | Fix |
+|---|---|---|
+| `checkpoint.py` | Kept glosses never updated, so a project read "planning" after it shipped. | `scratch/index-glosses.json` records the glosses the script wrote. A gloss that still matches the record is regenerated; one that differs was edited by hand and is kept. With no record, only a bare status value is regenerated. Glosses after `—`, `–`, `-` or `:` are read, and sections the script does not generate are kept. |
+| Nightly | Passes the user never set up marked every run `PARTIAL` and re-read 30 days nightly. | New **off** state: a pass listed under "Nightly passes off" or with placeholder config is off. It is never `PARTIAL`, is not counted in run health, and gets one inbox line. |
+| Nightly / schema | "Update a history entry in place" contradicted "append-only". | Both files say append-only; a same-date, same-source entry is not added again. |
+| Nightly | Overwriting a PR snapshot conflicted with the DO NOT list, and a date-named file missed the match on a later day. | The nightly looks for `*-<num>-*.md` and reuses an existing snapshot; it never overwrites. |
 
 ## Left out
 

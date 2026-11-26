@@ -99,21 +99,46 @@ def index_link(sub: str, p: Path) -> str:
     return f"[{label}](wiki/{sub}/{quote(p.name)})"
 
 
-def existing_glosses(index: Path) -> dict:
-    """Map wiki/<dir>/<file>.md -> the gloss already written for it, so a regen keeps hand edits."""
+GLOSS_LINE = re.compile(
+    r"^-\s+\[(?:\\.|[^\]\\])*\]\(<?(wiki/[^)>]+?\.md)>?\)(?:\s+(?:—|–|-|:)\s+(.+))?\s*$")
+GLOSS_RECORD = "scratch/index-glosses.json"
+PROJECT_STATUSES = {"planning", "in-development", "shipped", "paused", "archived"}
+
+
+def read_index(index: Path) -> tuple[dict, list]:
+    """Return ({wiki/<dir>/<file>.md: gloss}, [non-generated sections as text blocks])."""
     if not index.exists():
-        return {}
-    out = {}
+        return {}, []
+    glosses, extra = {}, []
+    generated = set(SECTION_HEADERS)
+    current, block = None, []
     for line in index.read_text(errors="replace").splitlines():
-        m = re.match(r"^-\s+\[(?:\\.|[^\]\\])*\]\(<?(wiki/[^)>]+?\.md)>?\)\s+—\s+(.+)$", line)
-        if m:
-            out[unquote(m.group(1))] = m.group(2)
-    return out
+        h = re.match(r"^##\s+(.+?)\s*$", line)
+        if h:
+            if current is not None and current not in generated:
+                extra.append("\n".join(block).rstrip())
+            current, block = h.group(1), [line]
+            continue
+        block.append(line)
+        m = GLOSS_LINE.match(line)
+        if m and m.group(2):
+            glosses[unquote(m.group(1))] = m.group(2).strip()
+    if current is not None and current not in generated:
+        extra.append("\n".join(block).rstrip())
+    return glosses, extra
 
 
 def regen_index(target: Path) -> int:
+    """Rebuild the generated sections. A gloss that differs from the one this script wrote
+    last time was edited by hand and is kept; otherwise it is regenerated from the page."""
     wiki = target / "wiki"
-    kept = existing_glosses(target / "index.md")
+    existing, extra = read_index(target / "index.md")
+    record_path = target / GLOSS_RECORD
+    try:
+        last_generated = json.loads(record_path.read_text())
+    except (OSError, ValueError):
+        last_generated = None
+    generated_now = {}
     by_type: dict[str, list] = {d: [] for d in PAGE_DIRS}
     count = 0
     for sub in PAGE_DIRS:
@@ -123,8 +148,20 @@ def regen_index(target: Path) -> int:
         for p in sorted(d.glob("*.md")):
             if p.name in NON_PAGE_FILES:
                 continue
+            key = f"wiki/{sub}/{p.name}"
             fm, body = split_frontmatter(p.read_text(errors="replace"))
-            desc = kept.get(f"wiki/{sub}/{p.name}") or descriptor(sub.rstrip("s"), fm, body)
+            fresh = descriptor(sub.rstrip("s"), fm, body)
+            generated_now[key] = fresh
+            old = existing.get(key)
+            if old is None or old == fresh:
+                desc = fresh
+            elif last_generated is None:
+                # No record yet: a bare status value was generated; anything else may be hand-written.
+                desc = fresh if old in PROJECT_STATUSES else old
+            elif old == last_generated.get(key):
+                desc = fresh
+            else:
+                desc = old
             line = f"- {index_link(sub, p)}" + (f" — {desc}" if desc else "")
             by_type[sub].append(line)
             count += 1
@@ -137,7 +174,12 @@ def regen_index(target: Path) -> int:
         out.append("")
         out.extend(by_type[sub] or ["_(none yet)_"])
         out.append("")
+    for block in extra:
+        out.append(block)
+        out.append("")
     (target / "index.md").write_text("\n".join(out).rstrip() + "\n")
+    record_path.parent.mkdir(parents=True, exist_ok=True)
+    record_path.write_text(json.dumps(generated_now, indent=1, sort_keys=True) + "\n")
     return count
 
 
