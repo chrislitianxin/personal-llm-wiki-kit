@@ -10,8 +10,8 @@ A nightly pass reads one compact digest per session (never the raw transcript) a
 
 ## Backtest method
 
-1. `scripts/capture_sessions.py` builds a digest per session-day: first prompt, a few later prompts, doc and media paths written (code edits as counts only), PRs opened, Jira created, Confluence created or updated, Artifact publishes, Drive files, Slack upload titles, links cited in replies, the last wrap-up recap and the last reply (900 chars).
-2. Dropped before the digest: scheduled tasks, bench folders, wiki and people-facing skills, trivial sessions, and every session whose prompts or title match the sensitivity filter (review, promotion and career terms; people-evaluation terms; an allowlisted name near an evaluation word).
+1. `scripts/capture_sessions.py` builds a digest per session-day: first prompt, a few later prompts, doc and media paths written (code edits as counts only), PRs opened, Jira created, Confluence created or updated, Artifact publishes, Drive files, Slack upload titles, links cited in replies, and the last reply (900 chars).
+2. Dropped before the digest: scheduled tasks, bench folders, wiki and people-facing skills, trivial sessions, and every session the sensitivity gate catches (see Sensitivity).
 3. 14 days of sessions, run in dry-run mode by four subagents. Proposals went to a scratch folder, nothing to the wiki.
 4. Precision: 15 random proposals checked against the digest and the disk.
 5. Recall: 10 random sessions. A separate agent read condensed full transcripts and wrote a blind gold set (87 items). The skill was fixed after the first run and re-run on the same 10.
@@ -30,7 +30,7 @@ A nightly pass reads one compact digest per session (never the raw transcript) a
 | Precision, right page | 13 / 15 (2 landed on a concept page: the work has no project page) |
 | Proposals naming an allowlisted person | 0 of 107 |
 
-Recall, first run (high-importance items): locators 5/15, results 1/3, decisions 0/6. The digest already held 12 of the 15 high-importance locator links; the model dropped them because the first skill took only things a session made. Six were links a session found for the user ("find the demo video"). Two were Confluence updates the digest recorded with no title or URL.
+Recall, first run (high-importance items): locators 5/15, results 1/3, decisions 0/6. The digest already held 12 of the 15 high-importance locator links; the model dropped them because the first skill took only things a session made. Six were links a session found for the user, not made. Two were Confluence updates the digest recorded with no title or URL.
 
 Fixes: the digest now extracts claude.ai, Confluence, Jira, Drive and Slack-file URLs from replies, and records Confluence updates with title and URL. The skill takes a cited link as a "found locator" when the session located it for the user.
 
@@ -46,18 +46,26 @@ Cost: the digest script takes 15–30 s per day of sessions. Digests average 7.4
 
 ## Sensitivity
 
-The first filter missed one session: a request to compare two teams' output before a leadership meeting. It named no review or career term. It reached the digest before the dry run started; the people-evaluation filter now drops it. The gold set flagged 5 people items in the 10 sampled sessions; none appeared in any proposal. The filter is a regex and will miss a people question with no evaluation word. The skill re-checks every output line against the allowlist, never writes people or decision pages, and writes link lines, not prose.
+The first filter missed one people-evaluation session that used no review or career term; it reached a digest before the dry run started. A review of this PR then reproduced six more leak paths. The gate was rebuilt to fail closed:
+
+- Every human prompt in the whole transcript is checked, including prompts before `--since`, with no length cap.
+- The rendered digest is checked too, plus every cwd, branch and written path, the closing reply, Jira summaries and artifact titles. Text is checked as written and with path separators turned into spaces.
+- A session that shares any event with a dropped session (a fork) is dropped.
+- Names come from the people allowlist: full names, handles and first names. Names under 5 letters, and a short stopword list, match only capitalized; the rest match in any case. A missing or empty allowlist stops the script (exit 3) unless `--allow-empty-allowlist` is passed.
+- Vocabulary covers reviews and calibration, promotion and career, compensation, performance plans, 1:1s, interviews and hiring, and evaluation words near a name.
+- `--check FILE` runs the same rules plus "any allowlisted name" over the lines the skill is about to write.
+
+Repro set from the review: 11 of 11 sensitive cases dropped, 6 of 6 ordinary cases kept (a package install, "handle errors", a database relationship, an endpoint performance review, a careers page, feedback on a PR). On three real days the stricter gate dropped 3 of 81 sessions that the first gate kept (3.7%), each for an allowlisted name near "review" or an evaluation word.
+
+The gold set flagged 5 people items in the 10 sampled sessions; none appeared in any proposal. The gate is still a set of regexes and can miss a people question phrased with none of its words. The skill re-checks every output line, never writes people or decision pages, and writes link lines, not prose.
 
 ## What was built
 
-- `scripts/capture_sessions.py` (stdlib): `--since/--until`, `--format md|json`, `--budget-chars` (default 60,000; lowest-signal sessions listed as deferred), `--show-sensitive` (audit only). Reads `$WIKI_ROOT/wiki/people/allowlist.md` for names. Config by env: `WIKI_ROOT`, `CAPTURE_REPOS_ROOT`, `CAPTURE_SKIP_PROJECTS`, `CAPTURE_SKIP_SKILLS`, `WIKI_OWNER_NAME`.
+- `scripts/capture_sessions.py` (stdlib): `--since/--until`, `--format md|json`, `--budget-chars` (default 60,000; sessions past the cap move to the next run through an `Effective until` timestamp), `--check FILE`, `--allow-empty-allowlist`, `--show-sensitive` (audit only). Exit 2 when the transcripts folder is missing, 3 when the allowlist is. Reads `$WIKI_ROOT/wiki/people/allowlist.md` for names. Config by env: `WIKI_ROOT`, `CAPTURE_REPOS_ROOT`, `CAPTURE_SKIP_PROJECTS`, `CAPTURE_SKIP_SKILLS`, `WIKI_OWNER_NAME`.
 - `skills/wiki-capture/SKILL.md` (user-invoked): window from the last `capture |` log entry; digest; placement; pick locators, found locators, results and decision candidates; dedupe against page folders and the locator registry; people gate; write `## Artifacts` bullets (max 25); lint; log; report.
-- `templates/CLAUDE.md.tmpl`: `capture` log kind, `## Artifacts` section, Capture workflow, provenance rule (link the artifact, end with `_(session <id8>)_`, never link the transcript).
+- `templates/CLAUDE.md.tmpl` and the bootstrap template: `capture` log kind, `## Artifacts` section, Capture workflow, provenance rule (link the artifact, end with `_(session <id8>)_`, never link the transcript).
 - `scheduled-tasks/wiki-nightly/SKILL.md`: PASS 2c with its own window, caps and skip-on-failure rule.
-
-## Patches the live wiki needs
-
-Unified diffs for the wiki's `CLAUDE.md` (log kind, template section, workflow, provenance), the nightly (PASS 2c, inbox section, DO NOT line) and the global `CLAUDE.md` (list the skill as built).
+- `INSTALL.md`: copies the script into `$WIKI_ROOT/scripts/` and fills the skill's path placeholders.
 
 ## Open questions
 

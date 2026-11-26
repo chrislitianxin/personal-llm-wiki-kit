@@ -100,7 +100,7 @@ Each skill's SKILL.md has a `$WIKI_ROOT` / `$DOCS_ROOT` definition at the top â€
 replace `<WIKI_ROOT>` / `<DOCS_ROOT>` with your actual absolute paths:
 
 ```bash
-for f in ~/.claude/skills/wiki-{ingest,query,inbox,bootstrap,eval}/SKILL.md; do
+for f in ~/.claude/skills/wiki-{ingest,query,inbox,bootstrap,eval,capture}/SKILL.md; do
   sed -i '' "s|<WIKI_ROOT>|$WIKI_ROOT|g; s|<DOCS_ROOT>|$DOCS_ROOT|g; s|<USER_HOME>|$HOME|g" "$f"
 done
 ```

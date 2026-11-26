@@ -112,9 +112,9 @@ PASS 2b — Drive meeting-notes ingest (auto-generated meeting notes, e.g. "Note
 
 PASS 2c — Session capture (Claude Code sessions → artifact locators, digest-only):
   - Follow ~/.claude/skills/wiki-capture/SKILL.md steps 1–7. Its window comes from its own `capture |` log entry.
-  - Caps: digest at 60,000 characters (`--budget-chars 60000`, about 15K tokens), at most 25 bullets per run. Keep both on a gap run; list deferred session ids in the inbox.
+  - Caps: digest at 60,000 characters (`--budget-chars 60000`, about 15K tokens), at most 25 bullets per run. Keep both on a gap run. Sessions past a cap are not lost: the logged window ends where the cap cut, and the next run starts there.
   - Read digests only, never a raw transcript. Never write people content or a decision page from a session.
-  - If `capture_sessions.py` fails or runs past 5 minutes, skip the pass, note it in the inbox, write no capture log entry, and continue.
+  - If `capture_sessions.py` exits non-zero (2 = no transcripts folder, 3 = no people allowlist) or runs past 5 minutes, skip the pass, note it in the inbox, write no capture log entry, and continue.
   - Its report becomes the inbox section "Captured from sessions".
 
 PASS 3 — Source drift check (per ADR-003):

@@ -4,30 +4,40 @@ description: Turn recent Claude Code sessions into wiki updates (artifact locato
 disable-model-invocation: true
 ---
 
-FIRST: Read $WIKI_ROOT/CLAUDE.md. Its hard rules apply.
+FIRST: Read <WIKI_ROOT>/CLAUDE.md. Its hard rules apply.
 
-Capture what Claude Code sessions produced (specs, design docs, test results, benchmarks, demo videos, Claude artifacts, Confluence pages, Jira tickets) into the wiki at `$WIKI` = `$WIKI_ROOT` (set it in the environment; the script reads it too), so a later "where is X" query finds it.
+`$WIKI` = `<WIKI_ROOT>`
+`$DOCS` = `<DOCS_ROOT>` (linked at `$WIKI/sources/docs`)
 
-The pass reads **digests**, never raw transcripts. `$WIKI/scripts/capture_sessions.py` builds them and drops scheduled runs, bench runs, wiki and people-facing skills, and every session whose prompts touch people, reviews of people, or careers. A dropped session's text never reaches you, and you never open its transcript.
+Capture what Claude Code sessions produced (specs, design docs, test results, benchmarks, demo videos, Claude artifacts, Confluence pages, Jira tickets) into the wiki, so a later "where is X" query finds it.
+
+The pass reads **digests**, never raw transcripts. `$WIKI/scripts/capture_sessions.py` builds them. It drops scheduled runs, bench runs, wiki and people-facing skills, and every session where any prompt, the rendered digest, a path, a branch or a forked copy touches people, reviews of people, hiring or careers. A dropped session's text never reaches you, and you never open its transcript.
 
 ## Steps
 
 ### 1. Window
 
-Read the last 90 days of `$WIKI/log.md` and find the newest `## [YYYY-MM-DD] capture |` entry. Its line `Capture window: <A> → <B>` gives `SINCE = B`. With no such entry, `SINCE` = now − 3 days, and say "no prior capture found, 3-day floor" in the report. `UNTIL` = now.
+- When the user passed a `since` value (a date or ISO timestamp), `SINCE` = that value.
+- Otherwise read the last 90 days of `$WIKI/log.md` and find the newest `## [YYYY-MM-DD] capture |` entry. Its line `Capture window: <A> → <B>` gives `SINCE` = B.
+- With neither, `SINCE` = now − 3 days, and the report says "no prior capture found, 3-day floor".
 
-Done when `SINCE` and `UNTIL` are two ISO timestamps.
+`UNTIL` = now, as an ISO timestamp with offset (`date -Iseconds`).
+
+Done when `SINCE` and `UNTIL` are two literal ISO timestamps you can paste into step 2.
 
 ### 2. Digest
 
+Run, with the two timestamps pasted in:
+
 ```bash
-DIGEST=$(mktemp -t capture-digest).md
-python3 $WIKI/scripts/capture_sessions.py --since "$SINCE" --until "$UNTIL" --budget-chars 60000 > "$DIGEST"
+WIKI_ROOT=$WIKI python3 $WIKI/scripts/capture_sessions.py --since <SINCE> --until <UNTIL> --budget-chars 60000 > /tmp/wiki-capture-digest.md; echo "exit=$?"
 ```
 
-The script takes about 30 seconds. Read the whole file. The header gives kept and skipped counts. A `DEFERRED` line lists sessions cut by the budget; carry those ids into the report as deferred, unread.
+It takes about a minute. On a non-zero exit, stop: report the exit code and the script's stderr (2 = transcripts folder missing, 3 = people allowlist missing or empty), and write no log entry, so the next run covers this window.
 
-Done when every kept session in the file has been read once.
+Read `/tmp/wiki-capture-digest.md` in full. The header gives kept and skipped counts and an `Effective until:` timestamp. When the budget cut sessions, the header says so; those sessions start at or after `Effective until` and the next run reads them.
+
+Done when every session in the file has been read once and you have noted `Effective until`.
 
 ### 3. Placement map
 
@@ -35,28 +45,36 @@ Read the `## Projects` and `## Concepts` sections of `$WIKI/index.md`. For each 
 
 A session with no clear home is **unplaced**. Unplaced is a normal outcome; never create a page for it.
 
-Done when every kept session has a page or is marked unplaced.
+Done when every session has a page or is marked unplaced.
 
 ### 4. Pick the captures
 
 For each session, keep only these kinds. Everything else in the digest is context.
 
-- **Locator**: a durable thing the session made, plus where it lives. Sources: `Artifacts`, `Confluence`, `Jira created`, `Media`, `Docs`, `Drive files`, `Slack uploads` (title only). A locator needs a link that a reader can open: a URL, or a local path that `test -e` confirms today. Files in the docs repo `$DOCS_ROOT` are locators; a folder of several new files there is one locator for the folder. Docs inside a code repo or worktree, `/tmp`, scratch notes, plan files, and files under `$WIKI` itself are not locators.
-- **Found locator**: a URL under `Links cited` that the session located for the user ("where is the demo video" answered with a link) or named as the home of something it worked on. Same rules as a locator, kind from the context, with "(found)" after the kind. Skip links the session only passed through (a ticket it read, a page it quoted).
-- **Result**: the headline number of a benchmark, eval or test run, stated in the session's Recap or Final ("the new builder halved validation failures, 41 → 19 of 60"). Attach it to that run's locator line; a result never stands alone.
-- **Decision candidate**: a choice the user made in the session ("go with B", "drop the optional cards"), visible in the user's own prompts. Goes to the report only, as an ADR candidate. Never write a `wiki/decisions/` page from a session.
+- **Locator**: a durable thing the session made, plus where it lives. Sources: `Artifacts`, `Confluence`, `Jira created`, `Media`, `Docs`, `Drive files`, `Slack uploads` (title only). A locator needs a link that a reader can open: a URL, or a local path that `test -e` confirms today. Files under `$DOCS` are locators; a folder of several new files there is one locator for the folder. Docs inside a code repo or worktree, `/tmp`, scratch notes, plan files, and files under `$WIKI` itself are not locators.
+- **Found locator**: a URL under `Links cited` that the session located for the user ("where is the demo video" answered with a link) or named as the home of something it worked on. Same rules as a locator, with "(found)" after the kind. Skip links the session only passed through (a ticket it read, a page it quoted).
+- **Result**: the headline number of a benchmark, eval or test run, stated in the session's Recap or Final ("the new parser cut failures from 41 to 19 of 60"). Attach it to that run's locator line; a result never stands alone.
+- **Decision candidate**: a choice the user made in the session ("go with option B"), visible in the user's own prompts. Goes to the report only, as an ADR candidate. Never write a `wiki/decisions/` page from a session.
 
 Skip: PR open/merge/CI state (the nightly PR pass owns it), code-review sessions, debugging with no durable output, answers that came from the wiki, and any fact about a person.
 
-Dedupe: before keeping a locator, `grep -rF --include="*.md" "<url or path>" $WIKI/wiki/projects $WIKI/wiki/concepts $WIKI/wiki/repos $WIKI/index.md`, once with the full URL or `~/` path and once with the path below `$DOCS_ROOT`. A hit means it is already on a page; drop it. When `$WIKI/wiki/locators.md` exists, grep it the same way: a hit there is also a drop, except for a result (keep the line, the registry carries no numbers). A bare Jira key or file name on a page is not a hit: the page has no link to it yet. Also drop repeats of a locator you already kept earlier in this run.
+Dedupe: before keeping a locator, `grep -rF --include="*.md" "<url or path>" $WIKI/wiki/projects $WIKI/wiki/concepts $WIKI/wiki/repos $WIKI/index.md`, once with the full URL or `~/` path and once with the path below `$DOCS`. A hit means it is already on a page; drop it. When `$WIKI/wiki/locators.md` exists, grep it the same way: a hit there is also a drop, except for a result (keep the line, the registry carries no numbers). A bare Jira key or file name on a page is not a hit: the page has no link to it yet. Also drop repeats of a locator you already kept earlier in this run.
 
 Done when each session has a list (often empty) of locators, results and decision candidates.
 
 ### 5. People gate
 
-Every line you are about to write names no person: no allowlisted name, no handle, no "X's pod", no "X asked for". Write "the user" or nothing. Titles that contain a name get the name removed ("Demo for review", not "Demo for <name>"). Never read or write `wiki/people/`.
+Every line you are about to write names no person: no allowlisted name, no handle, no "X's team", no "X asked for". Write "the user" or nothing. Titles that contain a name get the name removed ("Demo for review", not "Demo for <name>"). Never read or write `wiki/people/`.
 
-Check: `grep -wF -f <(python3 -c "import sys; sys.path.insert(0,'$WIKI/scripts'); import capture_sessions as c; print('\n'.join(c.NAMES))") <your new lines>` prints nothing.
+Check: write every bullet, unplaced locator and decision candidate to `/tmp/wiki-capture-lines.md`, then run
+
+```bash
+WIKI_ROOT=$WIKI python3 $WIKI/scripts/capture_sessions.py --check /tmp/wiki-capture-lines.md; echo "exit=$?"
+```
+
+Exit 0 is clean. Exit 1 prints each offending line: rewrite or drop it and run the check again. Exit 3 means the allowlist is missing: write nothing and stop, as in step 2.
+
+Done when the check exits 0.
 
 ### 6. Write
 
@@ -67,26 +85,26 @@ For each placed locator, add one bullet to the page's `## Artifacts` section, ne
 ```
 
 - `<kind>`: spec, design doc, test results, benchmark, eval, demo video, artifact, Confluence, Jira, report.
-- `<link>`: a URL as a markdown link. A docs-repo file as a relative link through the `sources/docs` symlink (`[spec](../../sources/docs/<project>/specs/x.md)`), so lint checks it. Any other local path in backticks with `~` for the home folder (`~/Movies/demo-recording/feature-tour.mp4`). The link is the artifact itself, never the transcript.
-- A result follows the title after a colon: `benchmark: v3 vs v2 validation failures: 41 → 19 of 60 — …`.
+- `<link>`: a URL as a markdown link. A file under `$DOCS` as a relative link through the `sources/docs` symlink (`[spec](../../sources/docs/<project>/specs/x.md)`), so lint checks it. Any other local path in backticks with `~` for the home folder (`~/Movies/demo-recording/feature-tour.mp4`). The link is the artifact itself, never the transcript.
+- A result follows the title after a colon: `benchmark: parser v2 vs v1: failures 41 → 19 of 60 — …`.
 - Set the page's `updated:` to today. Leave Status alone; locators are not status.
 
-Write at most 25 bullets per run. Over 25, keep the ones with a URL first, then media, then docs, and list the rest as deferred.
+Write at most 25 bullets per run, taking sessions in digest order. When a session's bullets would pass 25, stop before that session: its start time (the `YYYY-MM-DD HH:MM` in its heading) becomes the window end you log in step 7, so the next run reads it and everything after it.
 
-Done when every placed locator is on its page or listed as deferred.
+Done when every placed locator up to the cap is on its page.
 
 ### 7. Close out
 
 1. Run `python3 $WIKI/scripts/lint.py`; fix what it reports in the lines you added.
-2. Append to `$WIKI/log.md`:
+2. Append to `$WIKI/log.md`, where `<B>` is `Effective until` from step 2, or the earlier cut from step 6:
 
 ```
-## [YYYY-MM-DD] capture | sessions | <kept> kept, <skipped> skipped (<sensitive> sensitive) | <N> locators on <M> pages | <U> unplaced | <D> deferred
+## [YYYY-MM-DD] capture | sessions | <kept> kept, <skipped> skipped (<sensitive> sensitive) | <N> locators on <M> pages | <U> unplaced
 
-Capture window: <SINCE ISO> → <UNTIL ISO>
+Capture window: <SINCE> → <B>
 Processed sessions: <id8>, <id8>, ...
 ```
 
-3. Report, as the inbox section `## Captured from sessions` when the nightly runs you, or in chat by hand: locators written (page + one line each), unplaced locators with their links, decision candidates, deferred session ids, and the skipped counts. Unplaced locators and decision candidates name no person, same as step 5.
+3. Report, as the inbox section `## Captured from sessions` when the nightly runs you, or in chat by hand: locators written (page + one line each), unplaced locators with their links, decision candidates, the window, whether the budget or bullet cap moved its end, and the skipped counts. These lines passed the step-5 check.
 
-The window line is what makes the next run start where this one stopped, so write the log entry even when you write no bullets.
+The window line is what makes the next run start where this one stopped, so write the log entry whenever the script exited 0, even with no bullets.

@@ -8,13 +8,21 @@ digest per interactive session. The model reads these digests, never the raw
 transcripts.
 
 Sessions are dropped before any text reaches the digest when they are
-scheduled tasks, bench runs, wiki maintenance, people-facing skills, trivial,
-or when a user prompt matches the sensitivity filter. Only the skip counts
-are reported for those.
+scheduled tasks, bench runs, wiki maintenance, people-facing skills or
+trivial. The sensitivity gate fails closed: a session is dropped when any
+human prompt in the whole transcript (inside or outside the window) matches,
+when its rendered digest matches, or when it shares events with a dropped
+session. Only the skip counts are reported for those.
 
 Usage:
   capture_sessions.py --since 2026-11-25T00:00 [--until 2026-11-26T00:00]
                       [--format md|json] [--root ~/.claude/projects]
+  capture_sessions.py --check FILE   # exit 1 if any line names a person or
+                                     # matches the sensitivity filter
+
+Exit codes: 0 ok, 1 --check hit, 2 transcripts folder missing,
+3 people allowlist missing or empty (pass --allow-empty-allowlist to run
+without the name filter).
 """
 import argparse
 import datetime as dt
@@ -27,72 +35,125 @@ import sys
 HOME = os.path.expanduser("~")
 WIKI = os.environ.get("WIKI_ROOT", os.path.join(HOME, "wiki"))
 REPOS_ROOT = os.environ.get("CAPTURE_REPOS_ROOT", os.path.join(HOME, "dev"))
+OWNER = os.environ.get("WIKI_OWNER_NAME", "")
 
 SKIP_PROJECT = re.compile(os.environ.get("CAPTURE_SKIP_PROJECTS", r"-cache-|bench"))
 SKIP_SKILLS = {
-    "wiki-query", "wiki-inbox", "wiki-ingest", "wiki-bootstrap", "wiki-eval",
-    "wiki-capture", "explain-usage", "keybindings-help", "statusline-setup",
+    "wiki-query", "wiki-inbox", "wiki-ingest", "wiki-bootstrap", "wiki-capture",
+    "standup", "morning-debrief", "slacker", "comms-coach", "one-on-one", "perf-review",
+    "explain-usage", "keybindings-help", "statusline-setup",
 } | set(filter(None, os.environ.get("CAPTURE_SKIP_SKILLS", "").split(",")))
-# Prompts about people, reviews of people, or career content. A match drops
-# the whole session: nothing from it reaches the model.
+
+NAME = r"(?-i:[A-Z][a-z]+)"
 SENSITIVE = re.compile(
-    r"perf(ormance)?[- ](review|cycle|rating|calibration)|self[- ](assessment|evaluation)"
-    r"|review cycle|calibration (meeting|session|committee)"
-    r"|\b(my|his|her|their) promotion\b|promotion (case|packet|cycle|committee|criteria)|promo (packet|case|doc)"
-    r"|brag doc|\b360 (review|feedback)|peer feedback|feedback (for|about) (him|her|them|[A-Z][a-z]+\b(?! (on|in) (the|this|my) (pr|doc|code)))"
-    r"|career|compensation|salary|\bPIP\b|layoff|my manager|skip[- ]level"
-    r"|relationship with|office politics|people[- ]pattern|personality"
-    r"|how (do|does|should) (i|I) (approach|handle|deal with|manage) [A-Z][a-z]+"
-    r"|what does [A-Z][a-z]+ think of me|wiki/people/",
+    r"\bperf(ormance)?[- ](cycle|rating|calibration)"
+    r"|\b(my|his|her|their|your) perf(ormance)? review"
+    r"|\b(annual|year[- ]end|mid[- ]year|quarterly|h[12]) (perf(ormance)? )?review"
+    r"|\bperf(ormance)? review (for|of|notes for|notes on) " + NAME +
+    r"|" + NAME + r"'s (perf(ormance)?|annual|year[- ]end|mid[- ]year) review"
+    r"|self[- ](assessment|evaluation)|review cycle|calibration (meeting|session|committee|notes)"
+    r"|\b(my|his|her|their) promotion\b|promotion (case|packet|cycle|committee|criteria)"
+    r"|promo (packet|case|doc)|not ready for (senior|staff|promotion)"
+    r"|brag doc|\b360 (review|feedback)|peer feedback|\b(meets|exceeds|below) expectations"
+    r"|feedback (for|about|on) (him|her|them)\b"
+    r"|\bcareer (growth|path|ladder|conversation|plan|goals|development|move)|\bmy career\b"
+    r"|\bcompensation (review|band|package|discussion)|\bsalar(y|ies)\b|(?-i:\bPIP\b)"
+    r"|performance improvement plan|\blayoffs?\b|\b(fire|terminate|let go of) (him|her|them)\b"
+    r"|\bmy manager\b|skip[- ]level|relationship with " + NAME + r"|\b(my|our|their) relationship\b"
+    r"|office politics|people[- ]pattern|personality"
+    r"|how (do|does|should) (i|we) (approach|handle|deal with|manage|talk to|push back on) " + NAME +
+    r"|what does " + NAME + r" think of (me|my)"
+    r"|\b1:1s? (with|prep|notes|agenda)|\b(my|our|weekly|biweekly|next) 1:1s?\b|\bone[- ]on[- ]ones?\b|\b1[- ]on[- ]1s?\b"
+    r"|interview (feedback|notes|debrief|loop|panel|scorecard)|\b(no[- ]hire|strong hire|lean (no[- ])?hire)\b"
+    r"|hiring (decision|committee)|\bcandidate " + NAME +
+    r"|missing deadlines|underdeliver\w*|underperform\w*|\b(low|high)[- ]performer"
+    r"|wiki/people/|\bpeople[- ]notes\b|calibration notes",
     re.I,
 )
-
-EVAL_WORDS = (r"output|productivity|performance|impact|velocity|underperform\w*|struggl\w*|attitude"
-              r"|behaviou?r|morale|effort|commitment|reliab\w*|competen\w*|trust\w*|frustrat\w*"
-              r"|talking points|make things right")
 PEOPLE_EVAL = re.compile(
     r"\b(pod|team|engineer|person|people|manager|lead)('s|s)? (output|productivity|performance|impact|velocity)"
-    r"|output (difference|gap)|low[- ]performer|high[- ]performer|underperform|talking points"
-    r"|make things right|morale",
+    r"|output (difference|gap)|talking points|make things right|\bmorale\b",
     re.I,
 )
+EVAL_WORDS = (r"output|productivity|performance|impact|velocity|underperform\w*|underdeliver\w*|struggl\w*"
+              r"|attitude|behaviou?r|morale|effort|commitment|reliab\w*|competen\w*|trust\w*|frustrat\w*"
+              r"|deadlines?|rating|promot\w*|talking points")
+# Short first names and common words collide with ordinary text, so they only
+# match capitalized; full names, handles and longer first names match any case.
+NAME_STOPWORDS = {"grant", "chase", "hunter", "faith", "august", "summer", "young", "price",
+                  "brown", "green", "white", "black", "carter", "mason", "parker", "taylor",
+                  "morgan", "jordan", "porter", "walker", "baker", "miller", "cooper", "dean",
+                  "company", "group", "office", "people", "street", "stone", "river", "field"}
+ALLOWLIST_LINE = re.compile(r'^\s*[-*]\s+(\S+)\s+([\w.@-]+)\s+"([^"]+)"')
 
 
-def allowlist_names():
-    """First names, full names and handles from the people allowlist."""
-    names = set()
+def allowlist_names(path=None):
+    """Return (any_case, capitalized_only) name lists from the people allowlist."""
+    path = path or os.path.join(WIKI, "wiki/people/allowlist.md")
+    any_case, cap_only = set(), set()
     try:
-        with open(os.path.join(WIKI, "wiki/people/allowlist.md"), encoding="utf-8") as fh:
-            for line in fh:
-                m = re.match(r'- U\w+ ([\w-]+) "([^"]+)"', line)
-                if m:
-                    names.add(m.group(2))
-                    names.add(m.group(2).split()[0])
+        with open(path, encoding="utf-8") as fh:
+            lines = fh.readlines()
     except OSError:
-        pass
-    owner = os.environ.get("WIKI_OWNER_NAME")
-    if owner:
-        names.discard(owner)
-    return sorted((n for n in names if len(n) > 2), key=len, reverse=True)
+        return [], []
+    for line in lines:
+        m = ALLOWLIST_LINE.match(line)
+        if not m:
+            continue
+        handle, full = m.group(2), m.group(3).strip()
+        any_case.add(full)
+        if len(handle) > 2:
+            any_case.add(handle)
+        for part in full.split():
+            if len(part) < 3 or part == OWNER:
+                continue
+            if len(part) >= 5 and part.lower() not in NAME_STOPWORDS:
+                any_case.add(part)
+            else:
+                cap_only.add(part)
+    any_case.discard(OWNER)
+    key = lambda n: (-len(n), n)
+    return sorted(any_case, key=key), sorted(cap_only - any_case, key=key)
 
 
-NAMES = allowlist_names()
-_NAMES_RX = "|".join(map(re.escape, NAMES))
+def name_regex(any_case, cap_only):
+    alts = []
+    if any_case:
+        alts.append(r"(?i:" + "|".join(map(re.escape, any_case)) + r")")
+    if cap_only:
+        alts.append(r"(?-i:" + "|".join(map(re.escape, cap_only)) + r")")
+    if not alts:
+        return None
+    return r"(?<![\w-])(?:" + "|".join(alts) + r")(?![\w-])"
+
+
+ANY_CASE, CAP_ONLY = allowlist_names()
+NAMES = ANY_CASE + CAP_ONLY
+_NAME_RX = name_regex(ANY_CASE, CAP_ONLY)
+NAME_ANY = re.compile(_NAME_RX) if _NAME_RX else None
 NAME_EVAL = re.compile(
-    r"\b(" + _NAMES_RX + r")('s)?\b.{0,80}\b(?i:" + EVAL_WORDS + r")\b"
-    r"|\b(?i:" + EVAL_WORDS + r")\b.{0,40}\b(" + _NAMES_RX + r")\b",
+    _NAME_RX + r"(?:'s)?.{0,80}?\b(?i:" + EVAL_WORDS + r")\b"
+    r"|\b(?i:" + EVAL_WORDS + r")\b.{0,40}?" + _NAME_RX
+    + r"|(?i:feedback (?:for|about|on)|review (?:for|of)|1:1 with|prep for) " + _NAME_RX
+    + r"|" + _NAME_RX + r"(?:'s)?.{0,30}?\b(?i:review\w*|calibration|feedback)\b",
     re.S,
-) if NAMES else None
+) if _NAME_RX else None
 
 
 def sensitive_match(text):
-    for rx in (SENSITIVE, PEOPLE_EVAL, NAME_EVAL):
-        if rx is None:
-            continue
-        m = rx.search(text)
-        if m and not re.fullmatch(r"self[- ]review", m.group(0), re.I):
-            return m
+    """First match of any sensitivity rule in text, or None. Checks all of text,
+    once as written and once with path separators turned into spaces, so
+    `bob-smith-h2-review.md` reads like the words it holds."""
+    flat = re.sub(r"[-_/.]+", " ", text)
+    for t in (text, flat) if flat != text else (text,):
+        for rx in (SENSITIVE, PEOPLE_EVAL, NAME_EVAL):
+            if rx is None:
+                continue
+            m = rx.search(t)
+            if m:
+                return m
     return None
+
 
 DOC_EXT = (".md", ".html", ".pdf", ".csv", ".xlsx", ".pptx", ".docx", ".ipynb")
 MEDIA_EXT = (".mp4", ".mov", ".webm", ".gif", ".m4a", ".mp3")
@@ -105,6 +166,8 @@ CONFLUENCE_URL = re.compile(r"https://[\w.-]+\.atlassian\.net/wiki/[^\s\"')]+")
 FOUND_URL = re.compile(
     r"https://(?:claude\.ai/[\w/-]*artifact/[\w-]+|[\w.-]+\.atlassian\.net/(?:wiki/[^\s)\]\"'>]+|browse/[A-Z][A-Z0-9]+-\d+)"
     r"|(?:drive|docs)\.google\.com/[^\s)\]\"'>]+|[\w.-]+\.slack\.com/files/[^\s)\]\"'>]+)")
+UUID_RE = re.compile(r'"uuid":\s*"([^"]+)"')
+USER_RE = re.compile(r'"type":\s*"user"')
 TS_RE = re.compile(r'"timestamp":\s*"([0-9T:.\-]+Z?)"')
 NOISE_DIRS = ("/private/tmp", "/tmp/", "/.claude/projects/", "/node_modules/",
               "/.git/", "/tool-results/", "/scratch-workspaces/", "/.cache/",
@@ -121,7 +184,7 @@ def parse_ts(s):
 
 
 def local_dt(s):
-    d = dt.datetime.fromisoformat(s)
+    d = dt.datetime.fromisoformat(s.strip().replace("Z", "+00:00"))
     if d.tzinfo is None:
         d = d.astimezone()
     return d
@@ -199,7 +262,7 @@ def is_noise_path(p):
 
 def repo_of(path):
     full = path.replace("~", HOME, 1)
-    m = re.search(re.escape(REPOS_ROOT) + r"/([\w.-]+)", full)
+    m = re.search(re.escape(REPOS_ROOT.rstrip("/")) + r"/([\w.-]+)", full)
     if m:
         return m.group(1)
     m = re.search(r"/\.claude/skills/([\w-]+)", full)
@@ -239,6 +302,7 @@ class Session:
         self.sensitive_hit = None
         self.links = []            # URLs the assistant cited in its replies
         self.sidechain_only = True
+        self.places = set()        # every cwd and branch seen in the window
 
 
 def load(path, since, until, seen_uuids):
@@ -261,7 +325,7 @@ def load(path, since, until, seen_uuids):
                 continue
             typ = e.get("type")
             if typ == "custom-title":
-                s.title = e.get("customTitle") or s.title
+                s.title = short(e.get("customTitle") or "", 120).lstrip("#> ") or s.title
                 continue
             if typ not in ("user", "assistant"):
                 continue
@@ -288,6 +352,7 @@ def load(path, since, until, seen_uuids):
             s.end = ts
             s.cwd = e.get("cwd") or s.cwd
             s.branch = e.get("gitBranch") or s.branch
+            s.places.update(x for x in (e.get("cwd"), e.get("gitBranch")) if x)
             if typ == "assistant":
                 us = m.get("usage") or {}
                 s.usage[0] += us.get("input_tokens", 0) or 0
@@ -344,9 +409,6 @@ def on_tool_use(s, b):
         sk = (inp.get("skill") or "").split(":")[-1]
         if sk:
             s.skills.append(sk)
-    elif base == "wrap_up":
-        if inp.get("recap"):
-            s.recap = inp["recap"]
     elif base == "slack_complete_file_upload":
         s.slack_uploads.append(inp.get("title") or "file")
     elif base in ("slack_send_message", "slack_schedule_message", "slack_send_message_draft"):
@@ -459,17 +521,6 @@ def classify(s):
         return "people-or-wiki-skill"
     if first[0] == "skill" and skill_of(first[1]) in SKIP_SKILLS:
         return "people-or-wiki-skill"
-    checks = [("human", s.title or "")]
-    if s.first_any_prompt:
-        checks.append(s.first_any_prompt)
-    for k, t in checks + s.prompts:
-        if k not in ("human", "skill", "session"):
-            continue
-        body = t if k != "skill" else t[-1500:]
-        m = sensitive_match(body[:4000])
-        if m:
-            s.sensitive_hit = short(body[max(0, m.start() - 80):m.end() + 80], 200)
-            return "sensitive"
     humans = [t for k, t in s.prompts if k in ("human", "session")]
     has_output = s.prs_created or s.artifacts or s.jira or s.confluence or s.writes or s.slack_uploads
     if not humans and not (s.skills and has_output):
@@ -490,9 +541,10 @@ def digest(s, since, until):
         "id": s.id[:8],
         "path": tidy_path(s.path),
         "title": s.title,
-        "cwd": tidy_path(s.cwd or ""),
-        "branch": s.branch,
-        "window": f"{s.start.astimezone():%m-%d %H:%M}–{s.end.astimezone():%H:%M}",
+        "cwd": short(tidy_path(s.cwd or ""), 160),
+        "branch": short(s.branch or "", 120) or None,
+        "start": s.start.isoformat(),
+        "window": f"{s.start.astimezone():%Y-%m-%d %H:%M}–{s.end.astimezone():%H:%M}",
         "continued": bool(s.prompts) and (s.first_any_prompt or ("", ""))[1] != s.prompts[0][1],
         "first_prompt": short(first, 500),
         "later_prompts": [short(t, 160) for t in humans[1:5] if len(t.strip()) > 3],
@@ -507,20 +559,14 @@ def digest(s, since, until):
         "slack_uploads": s.slack_uploads,
         "slack_messages_sent": s.slack_sent,
         "links": [u for u in s.links if not any(u in x for x in s.artifacts + s.confluence + s.jira)][-12:],
-        "docs": docs[:15],
-        "media": media[:10],
+        "docs": [short(x, 240) for x in docs[:15]],
+        "media": [short(x, 240) for x in media[:10]],
         "code_edits": code,
         "recap": short(s.recap, 400) if s.recap else None,
         "final": short(s.final, 900) if s.final else None,
         "tokens": {"in": s.usage[0], "cache_read": s.usage[1], "cache_create": s.usage[2], "out": s.usage[3]},
     }
     return d
-
-
-def signal(d):
-    return (3 * (len(d["prs_created"]) + len(d["artifacts"]) + len(d["jira_created"]) + len(d["confluence"]))
-            + 2 * (len(d["media"]) + len(d["docs"]) + len(d["drive"])) + len(d["slack_uploads"])
-            + (1 if d["recap"] else 0))
 
 
 def render_session(d):
@@ -550,39 +596,131 @@ def render_session(d):
     return "\n".join(out)
 
 
-def render_md(digests, skipped, since, until, budget):
-    out = [f"# Session digests {since.astimezone():%Y-%m-%d %H:%M} → {until.astimezone():%Y-%m-%d %H:%M}", ""]
-    total = len(digests) + sum(skipped.values())
-    sk = ", ".join(f"{k} {v}" for k, v in sorted(skipped.items(), key=lambda x: -x[1])) or "none"
-    out += [f"Kept {len(digests)} of {total} sessions. Skipped: {sk}.", ""]
-    ranked = sorted(digests, key=lambda d: -signal(d))
-    keep, deferred, used = set(), [], 0
-    for d in ranked:
-        body = render_session(d)
-        if budget and used + len(body) > budget:
-            deferred.append(d["id"])
-            continue
-        keep.add(d["id"])
-        used += len(body)
-    if deferred:
-        out += [f"DEFERRED (over the {budget}-char budget, lowest signal first): " + ", ".join(deferred), ""]
+def budget_cut(digests, until, budget):
+    """Keep sessions in start order until the budget is spent.
+
+    Returns (kept, effective_until). The next run starts at effective_until,
+    so sessions past the cut are read then, not dropped.
+    """
+    if not budget:
+        return digests, until
+    kept, used = [], 0
     for d in digests:
-        if d["id"] in keep:
-            out.append(render_session(d))
+        n = len(render_session(d))
+        if kept and used + n > budget:
+            return kept, local_dt(d["start"])
+        kept.append(d)
+        used += n
+    return kept, until
+
+
+def render_md(digests, skipped, since, until, effective_until, cut):
+    out = [f"# Session digests {since.astimezone():%Y-%m-%d %H:%M} → {effective_until.astimezone():%Y-%m-%d %H:%M}", ""]
+    total = len(digests) + cut + sum(skipped.values())
+    sk = ", ".join(f"{k} {v}" for k, v in sorted(skipped.items(), key=lambda x: -x[1])) or "none"
+    out += [f"Kept {len(digests)} of {total} sessions. Skipped: {sk}.",
+            f"Effective until: {effective_until.isoformat()}"]
+    if cut:
+        out.append(f"Budget cut: {cut} sessions start at or after the effective until; the next run reads them.")
+    out.append("")
+    for d in digests:
+        out.append(render_session(d))
     return "\n".join(out)
+
+
+def scan_file(path, since, until):
+    """Whole-file pass: every event uuid and every human prompt, ignoring the window.
+
+    Also returns the first prompt's kind and whether any event falls in the window.
+    """
+    uuids, prompts, titles = set(), [], []
+    first_kind, active = None, False
+    try:
+        fh = open(path, encoding="utf-8", errors="replace")
+    except OSError:
+        return uuids, prompts, titles, first_kind, active
+    with fh:
+        for line in fh:
+            mu = UUID_RE.search(line[:400]) or UUID_RE.search(line)
+            if mu:
+                uuids.add(mu.group(1))
+                if not active:
+                    mt = TS_RE.search(line[-400:]) or TS_RE.search(line[:600])
+                    ts = parse_ts(mt.group(1)) if mt else None
+                    active = ts is not None and since <= ts < until
+            if '"custom-title"' in line[:80] or '"customTitle"' in line[:200]:
+                try:
+                    titles.append(json.loads(line).get("customTitle") or "")
+                except ValueError:
+                    pass
+                continue
+            if not USER_RE.search(line[:400]) or '"tool_result"' in line:
+                continue
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if e.get("type") != "user" or e.get("isSidechain"):
+                continue
+            for t in text_blocks((e.get("message") or {}).get("content")):
+                k, txt = human_prompt(t)
+                if first_kind is None and k != "empty":
+                    first_kind = (k, skill_of(txt) if k == "skill" else None)
+                if k in ("human", "session"):
+                    prompts.append(txt)
+                elif k == "skill":
+                    m = re.search(r"ARGUMENTS:(.*)$", txt, re.S) or re.search(r"<command-args>(.*?)</command-args>", txt, re.S)
+                    prompts.append(m.group(1) if m else txt[-1500:])
+    return uuids, prompts, titles, first_kind, active
+
+
+def prompt_hit(prompts, titles):
+    for t in titles + prompts:
+        m = sensitive_match(t)
+        if m:
+            return short(t[max(0, m.start() - 80):m.end() + 80], 200)
+    return None
+
+
+def check_file(path):
+    if NAME_ANY is None:
+        print("people allowlist missing or empty; cannot check names", file=sys.stderr)
+        return 3
+    bad = 0
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for n, line in enumerate(fh, 1):
+            m = NAME_ANY.search(line) or sensitive_match(line)
+            if m:
+                bad += 1
+                print(f"{n}: {m.group(0)!r}: {line.rstrip()[:200]}")
+    return 1 if bad else 0
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--since", required=True, help="ISO local or UTC timestamp")
+    ap.add_argument("--since", help="ISO local or UTC timestamp")
     ap.add_argument("--until", help="default: now")
     ap.add_argument("--root", default=os.path.join(HOME, ".claude/projects"))
     ap.add_argument("--format", choices=["md", "json"], default="md")
     ap.add_argument("--show-sensitive", action="store_true",
                     help="audit only: include the matched text of dropped sensitive sessions in json output")
     ap.add_argument("--budget-chars", type=int, default=60000,
-                    help="md only: cap the digest; lowest-signal sessions are listed as deferred (0 = no cap)")
+                    help="cap the digest; sessions past the cap move to the next run via 'Effective until' (0 = no cap)")
+    ap.add_argument("--allow-empty-allowlist", action="store_true",
+                    help="run without the name filter when the people allowlist is missing or empty")
+    ap.add_argument("--check", metavar="FILE", help="check lines about to be written; exit 1 on any hit")
     a = ap.parse_args()
+    if a.check:
+        sys.exit(check_file(a.check))
+    if not a.since:
+        ap.error("--since is required")
+    if NAME_ANY is None and not a.allow_empty_allowlist:
+        print(f"people allowlist missing or empty at {WIKI}/wiki/people/allowlist.md; refusing to run "
+              "(set WIKI_ROOT, or pass --allow-empty-allowlist)", file=sys.stderr)
+        sys.exit(3)
+    if not os.path.isdir(a.root):
+        print(f"transcripts folder not found: {a.root}", file=sys.stderr)
+        sys.exit(2)
     since = local_dt(a.since)
     until = local_dt(a.until) if a.until else dt.datetime.now().astimezone()
 
@@ -593,11 +731,47 @@ def main():
                 files.append(f)
         except OSError:
             pass
-    # Forks copy their parent's prefix; the largest file claims shared events.
-    files.sort(key=lambda f: -os.path.getsize(f))
-    seen = set()
-    digests, skipped, sensitive = [], {}, []
+    skipped, sensitive = {}, []
+
+    active = set()
+
+    def drop(f, hit):
+        if f not in active:
+            return
+        skipped["sensitive"] = skipped.get("sensitive", 0) + 1
+        sid = os.path.basename(f)[:-6][:8]
+        sensitive.append({"id": sid, "hit": hit} if a.show_sensitive else sid)
+
+    def skip(why):
+        skipped[why] = skipped.get(why, 0) + 1
+
+    # Pass 1: the whole transcript's prompts decide, whatever the window.
+    uuids_of, tainted, excluded = {}, set(), set()
     for f in files:
+        if SKIP_PROJECT.search(os.path.basename(os.path.dirname(f))):
+            excluded.add(f)
+            skip("bench")
+            continue
+        uuids, prompts, titles, first, is_active = scan_file(f, since, until)
+        uuids_of[f] = uuids
+        if is_active:
+            active.add(f)
+        if first and (first[0] == "scheduled" or first[1] in SKIP_SKILLS):
+            excluded.add(f)
+            if is_active:
+                skip("scheduled" if first[0] == "scheduled" else "people-or-wiki-skill")
+            continue
+        hit = prompt_hit(prompts, titles)
+        if hit:
+            tainted.add(f)
+            drop(f, hit)
+    spread([f for f in files if f not in excluded], uuids_of, tainted, drop)
+
+    # Pass 2: digest the rest. Forks copy their parent's prefix; the largest file claims shared events.
+    live = sorted((f for f in files if f not in tainted and f not in excluded), key=lambda f: -os.path.getsize(f))
+    seen = set()
+    built = {}
+    for f in live:
         s = load(f, since, until, seen)
         if s is None:
             continue
@@ -605,16 +779,40 @@ def main():
         if why:
             if why != "no-activity":
                 skipped[why] = skipped.get(why, 0) + 1
-            if why == "sensitive":
-                sensitive.append({"id": s.id[:8], "hit": s.sensitive_hit} if a.show_sensitive else s.id[:8])
             continue
-        digests.append(digest(s, since, until))
-    digests.sort(key=lambda d: d["window"])
+        d = digest(s, since, until)
+        gate_text = "\n".join([render_session(d), *sorted(s.places), *s.writes, *s.bash_paths,
+                               s.recap or "", s.final or "", *s.jira, *s.artifacts, *s.confluence])
+        m = sensitive_match(gate_text)
+        if m:
+            tainted.add(f)
+            drop(f, "digest: " + m.group(0))
+            continue
+        built[f] = d
+    spread(list(built), uuids_of, tainted, drop)
+    digests = [d for f, d in built.items() if f not in tainted]
+    digests.sort(key=lambda d: d["start"])
+    kept, effective_until = budget_cut(digests, until, a.budget_chars)
+    cut = len(digests) - len(kept)
     if a.format == "json":
-        json.dump({"since": since.isoformat(), "until": until.isoformat(), "skipped": skipped,
-                   "sensitive_ids": sensitive, "sessions": digests}, sys.stdout, indent=1)
+        json.dump({"since": since.isoformat(), "until": until.isoformat(),
+                   "effective_until": effective_until.isoformat(), "budget_cut": cut,
+                   "skipped": skipped, "sensitive_ids": sensitive, "sessions": kept}, sys.stdout, indent=1)
     else:
-        print(render_md(digests, skipped, since, until, a.budget_chars))
+        print(render_md(kept, skipped, since, until, effective_until, cut))
+
+
+def spread(files, uuids_of, tainted, drop):
+    """Drop every file that shares an event with a dropped file (forks of it)."""
+    changed = True
+    while changed:
+        changed = False
+        bad = set().union(*(uuids_of.get(f, set()) for f in tainted)) if tainted else set()
+        for f in files:
+            if f not in tainted and uuids_of.get(f, set()) & bad:
+                tainted.add(f)
+                drop(f, "shares events with a dropped session")
+                changed = True
 
 
 if __name__ == "__main__":
