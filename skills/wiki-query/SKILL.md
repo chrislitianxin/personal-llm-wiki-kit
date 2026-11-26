@@ -28,6 +28,9 @@ description: |
     "what should I work on" / "what am I working on" / "what to focus on (today)"
     "what's my (top) priority right now" / "my current priorities"
     "refresh my priorities" / "regenerate now.md"  (force-refresh)
+    "where is the spec / TDD / design doc for X" / "pull up the doc on X"
+    "find the artifact / demo video / recording for X" / "do we have a benchmark on X"
+    "where are the test results / test strategy for X"
 
   ALSO TRIGGERS ON (implicit — fire even if user doesn't say 'wiki'):
     - User mentions a known project slug (<project-slug>, <project-slug>, <project-slug>,
@@ -152,7 +155,14 @@ instead of the generic index→pages path:
    entry (orient-me queries are the signal this feature exists to serve). If you
    regenerated, the `brief` entry is logged in addition by the Brief workflow.
 
-For every OTHER question, continue with Step 1.
+For every OTHER question, continue with Step 0b.
+
+### Step 0b — Locate route ("where is X")
+If the question asks where something is — *pull up / find / where is / do we have* a spec,
+TDD, design doc, artifact, demo video or recording, benchmark, test strategy or results,
+PR snapshot, docs folder — follow the **Locate workflow in `$WIKI_ROOT/CLAUDE.md`** and skip
+Steps 1–6. That workflow owns the grep, the miss path and the single `query | locate:` log entry;
+do not write a second log entry.
 
 ### Step 1 — Read the index
 Open `$WIKI_ROOT/index.md`. It catalogs every page
