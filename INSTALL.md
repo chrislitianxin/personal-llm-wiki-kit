@@ -55,6 +55,17 @@ And copy the linter into your wiki (the skills' close-out gate references it at
 mkdir -p "$WIKI_ROOT/scripts" && cp scripts/lint.py "$WIKI_ROOT/scripts/"
 ```
 
+Copy the inbox item tracker the nightly uses for "Needs review", and keep its
+state file out of git (it holds candidate names):
+
+```bash
+cp scripts/inbox_items.py scripts/test_inbox_items.py "$WIKI_ROOT/scripts/"
+printf 'state/inbox-items.json*\n' >> "$WIKI_ROOT/.gitignore"
+```
+
+To check PR state for short refs like `api#123`, map them in
+`$WIKI_ROOT/state/inbox-config.json`: `{"repos": {"api": "my-org/api-service"}}`.
+
 > **Note on `<WIKI_ROOT>` / `<DOCS_ROOT>` in the template:** the Layout
 > diagram and a few documentation references use these as *abstract names*
 > for the paths, not literal placeholders to substitute. Leave them as

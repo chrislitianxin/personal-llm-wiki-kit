@@ -94,6 +94,7 @@ wiki/decisions/
 inbox.md
 .wiki-source-hashes.json
 scratch/
+state/inbox-items.json*
 """
 
 

@@ -39,7 +39,7 @@ Five canonical page types — each has a frontmatter template in `CLAUDE.md.tmpl
 The page link graph (Obsidian `[[wikilink]]` style) is what `wiki-bootstrap`'s
 BFS traversal uses to expand the wiki from a seed set.
 
-## Idempotency model (no state files)
+## Idempotency model (log-tail, plus one item tracker)
 
 The cron and skills are **idempotent without a state DB**. They reconstruct
 "what's already been done" by reading the last 90 days of `log.md` on each
@@ -57,6 +57,13 @@ anything in them. No state file means no state-file rot, no migration story, no
 race conditions. ADR-001 in the reference wiki captures this design. Each new
 ingest source the cron grows just adds one more `Processed …` line + `seen_*`
 set — the log tail stays the single source of truth.
+
+One exception: `scripts/inbox_items.py` keeps `state/inbox-items.json` so
+inbox items (candidate people, ADR candidates, conflicts, asks) keep a stable
+id and age across runs. The log cannot carry that: the nightly rewrites the
+inbox each run, and items it does not restate are lost. The file is
+optional. Without it the nightly writes "Needs review" as plain bullets.
+Dedup of Slack threads and PRs still comes from the log alone.
 
 ## Sensitivity model (hard rule #6, ADR-002)
 
@@ -157,7 +164,9 @@ leading token, so annotations added by a past run cannot break deduplication.
 LLM **must not** auto-create `wiki/people/<handle>.md` for handles not on
 this list, even if they appear in Slack passes 10 times. New names
 mentioned 3+ times get auto-appended to a Candidates section; promotion to
-Active is a manual decision via `/wiki-inbox` triage.
+Active is a manual decision: `/wiki-inbox` triage, or a one-word "yes" to the
+inbox item tracker (`scripts/inbox_items.py`) that the nightly then applies.
+No rule promotes anyone on its own.
 
 Why: privacy + signal control. You decide who's worth tracking, not the LLM.
 

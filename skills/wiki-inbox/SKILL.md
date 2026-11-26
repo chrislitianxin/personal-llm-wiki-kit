@@ -112,6 +112,10 @@ For each candidate:
 - If promote: edit `wiki/people/allowlist.md` — move from Candidates section
   to the appropriate Active tier
 - If skip / block: leave in Candidates for now (or remove if the user wants)
+- If `$WIKI_ROOT/scripts/inbox_items.py` is installed, keep its tracker in
+  step: find the handle's id with `python3 scripts/inbox_items.py list --cat person`.
+  After a promote run `answer <id> yes` then `done <id>`; after a block run
+  `answer <id> no`.
 
 #### Source drift flags (per ADR-003)
 For each (page, source) pair:
