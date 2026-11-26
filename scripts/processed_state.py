@@ -6,7 +6,8 @@ The state lives in state/processed.json. Before it existed, the ids were kept
 as "Processed ..." lines inside log.md entries; `migrate` copies those lines
 into the state file and `strip-log` removes them from the log afterwards.
 
-  processed_state.py migrate     [--wiki-root R] [--dry-run]
+  processed_state.py migrate     [--wiki-root R] [--dry-run] [--add-only]
+  processed_state.py headers     [--days 90]   print nightly entry headers, newest last
   processed_state.py seen        [--days 90] [--nightly-only] [--out-dir DIR]
   processed_state.py add         --date YYYY-MM-DD [--slack a,b] [--pr r#1,r#2]
                                  [--drive id,id] [--drive-skipped id,id] [--kind nightly]
@@ -15,6 +16,11 @@ into the state file and `strip-log` removes them from the log afterwards.
   processed_state.py export-lines --since YYYY-MM-DD
 
 Each state entry is [latest date seen, "n" if any nightly run processed it else "o"].
+
+`migrate` rebuilds the state from the log, so an id removed from the log leaves
+the seen sets. Once `add` or `strip-log` has run, the state holds ids the log
+does not (flag `records_outside_log`), and a rebuild would drop them: `migrate`
+then refuses unless given `--add-only`, which only adds ids from the log.
 The Drive kinds fill only when the nightly's Drive pass is on.
 
 check-log and strip-log refuse when a field in a Processed line is neither
@@ -213,16 +219,43 @@ def unparsed_fields(root):
 
 def cmd_migrate(a):
     root = wiki_root(a.wiki_root)
-    s = load(root)
-    added = {k: 0 for k in KINDS}
-    changed = 0
+    old = load(root)
+    if a.add_only:
+        s = json.loads(json.dumps(old))
+    elif old.get("records_outside_log"):
+        sys.exit("migrate: refusing to rebuild; state/processed.json holds ids recorded by `add` or "
+                 "stripped from the log. Use --add-only.")
+    else:
+        s = empty_state()
     for kind, ident, date, ek in iter_log_ids(root):
-        new, ch = record(s, kind, ident, date, ek)
-        added[kind] += new
-        changed += ch
-    print("migrate:", ", ".join(f"{k} +{added[k]} (total {len(s[k])})" for k in KINDS), f"| {changed} changed")
+        record(s, kind, ident, date, ek)
+    added = {k: len(set(s[k]) - set(old[k])) for k in KINDS}
+    removed = {k: len(set(old[k]) - set(s[k])) for k in KINDS}
+    changed = sum(1 for k in KINDS for i in set(s[k]) | set(old[k]) if s[k].get(i) != old[k].get(i))
+    mode = "add-only" if a.add_only else "rebuild"
+    print(f"migrate ({mode}):", ", ".join(f"{k} +{added[k]} -{removed[k]} (total {len(s[k])})" for k in KINDS),
+          f"| {changed} changed")
     if changed and not a.dry_run:
+        for key in ("version", "records_outside_log"):
+            if key in old:
+                s[key] = old[key]
         save(root, s)
+
+
+def cmd_headers(a):
+    root = wiki_root(a.wiki_root)
+    cutoff = (datetime.date.today() - datetime.timedelta(days=a.days)).isoformat()
+    out = []
+    for path in log_files(root):
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                m = ENTRY_RX.match(line)
+                if m and m.group(1) >= cutoff and re.match(r"distill \| nightly\b", m.group(2)):
+                    out.append(line.rstrip("\n"))
+    for line in sorted(out, key=lambda l: l[4:14]):
+        print(line)
 
 
 def cmd_seen(a):
@@ -260,6 +293,7 @@ def cmd_add(a):
             changed += ch
         report.append(f"{kind} {len(ids)} ({new} new)")
     if changed:
+        s["records_outside_log"] = True
         save(root, s)
     print("add:", ", ".join(report))
 
@@ -306,6 +340,10 @@ def cmd_strip_log(a):
     if a.backup:
         with open(a.backup, "w", encoding="utf-8") as f:
             f.writelines(lines)
+    s = load(root)
+    if not s.get("records_outside_log"):
+        s["records_outside_log"] = True
+        save(root, s)
     fd, tmp = tempfile.mkstemp(dir=root, prefix=".log.", suffix=".md")
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.writelines(keep)
@@ -335,6 +373,8 @@ def main():
     ap.add_argument("--wiki-root")
     sub = ap.add_subparsers(dest="cmd", required=True)
     m = sub.add_parser("migrate"); m.add_argument("--dry-run", action="store_true")
+    m.add_argument("--add-only", action="store_true")
+    h = sub.add_parser("headers"); h.add_argument("--days", type=int, default=90)
     s = sub.add_parser("seen"); s.add_argument("--days", type=int, default=90)
     s.add_argument("--nightly-only", action="store_true"); s.add_argument("--out-dir")
     d = sub.add_parser("add"); d.add_argument("--date", required=True, type=iso_date)
@@ -347,7 +387,7 @@ def main():
     x = sub.add_parser("export-lines"); x.add_argument("--since", required=True, type=iso_date)
     a = ap.parse_args()
     fn = {"migrate": cmd_migrate, "seen": cmd_seen, "add": cmd_add, "check-log": cmd_check_log, "strip-log": cmd_strip_log,
-          "export-lines": cmd_export_lines}[a.cmd]
+          "export-lines": cmd_export_lines, "headers": cmd_headers}[a.cmd]
     return fn(a) or 0
 
 

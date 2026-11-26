@@ -67,6 +67,9 @@ Search MCP diagnosis: the server's launcher is `#!/usr/bin/env node`, so it runs
 ## What was built
 
 - `scripts/processed_state.py`: `migrate` (log → state file), `seen` (writes seen-id files for a window), `add` (records a run's ids, rejects malformed ids), `check-log`, `strip-log`, `export-lines` (prints old-format lines, for rollback). Idempotent: a run that changes no id leaves the file untouched. Atomic writes. The Drive kinds fill only when PASS 2b (Drive notes) is on.
+  - `migrate` rebuilds the state from the log on every run, so an id removed from the log (a reverted entry, a hand correction) leaves the seen sets. After `add` or `strip-log` the state holds ids the log does not, the file is flagged `records_outside_log`, and a rebuild refuses; `--add-only` only adds.
+  - `headers --days 90` prints the nightly entry headers oldest first, from log.md and log-archive/ when it exists, so the nightly needs no shell glob.
+  - Tests: `python3 -m unittest discover -s tests`.
   - Field parsing: the leading id of each comma field; commas inside parentheses do not split; a bare `#N` after `repo#M` in the same line takes that repo; a field with no leading id contributes id-shaped tokens found inside it.
   - `check-log` and `strip-log` refuse when any field is neither `none` nor parseable. After reviewing the printed fields, pass `--allow-unparsed <exact count>`. A new malformed field changes the count and blocks again.
   - The nightly mark on an id is permanent: a later non-nightly record moves its date forward but keeps it in `seen --nightly-only`.
