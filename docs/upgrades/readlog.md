@@ -62,40 +62,41 @@ Method:
 
 Per run, the nightly read its people allowlist 4.4 times and its Slack channel list 4.6 times on average. It read 58 decision records, 45 of which no other session read. Rereading the same small files is a cost lead for the nightly, not a usage signal.
 
-### Merge and archive proposal for the live wiki
+### Using the numbers
 
-Not applied. Collect 4 weeks of hook data first.
-
-1. Archive four shipped project pages with no reads and no update since July (set `status: archived`, keep the files).
-2. Merge three project pages that each describe themselves as one half of another page into those pages, with redirect stubs.
-3. Merge two unread concept pages on the same subject (MCP tool authoring and MCP tool descriptions).
-4. Fold an unread backend-architecture concept page into the architecture project page, which 7 sessions read.
-5. Check five planning or in-development pages with no reads and no update for 2+ months. They may be paused.
-6. Move five one-off design and priorities notes in `wiki/meta/` to an archive folder.
-7. Keep the 93 unread decision records. Unread ADRs are normal.
+- Wait for 4 weeks of hook data before merging or archiving a page.
+- Unread decision records are normal. Keep them.
+- A grep over a directory does not count as a read of its pages, and reads in an editor are not logged. A never-read list is an upper bound on unused pages.
 
 ## What was built
 
 | File | Purpose |
 |---|---|
-| `hooks/wiki-readlog/main.go` | PostToolUse hook. Appends `{ts, session_id, cwd, tool, path, kind}` per wiki path to `$WIKI_ROOT/state/reads.jsonl`. Optional fields: `task`, `agent` (subagent id), `w: true` (Bash write). |
+| `hooks/wiki-readlog/main.go` | PostToolUse hook. Appends `{ts, session_id, cwd, tool, path, kind}` per wiki path to `$WIKI_ROOT/state/reads.jsonl`. Optional fields: `task`, `agent` (subagent id), `w: true` (the call wrote the path). |
+| `hooks/wiki-readlog/main_test.go` | Path, write-detection, size and moved-root cases. Run `go test ./...` in that folder. |
 | `scripts/read_report.py` | Calls and sessions per ISO week and kind, top paths, and `--unread` content pages. |
 | `templates/CLAUDE.md.tmpl` | Adds `state/` to the layout and a maintenance rule to check the report before proposing merges. |
 | `INSTALL.md` | Points to this doc. |
 
 Hook properties:
 
-- It logs paths from `tool_input` only. A test that put a wiki path in `tool_response` logged nothing from it.
+- It reads `file_path` (Read), `path` (Grep), the static prefix of `pattern` (Glob) and `command` (Bash). It never reads `tool_response`, so file contents are never logged.
+- Bash commands are split into words with shell quoting rules, so names with spaces or accents survive. Heredoc bodies and `echo`/`printf` arguments are skipped: they are text, not paths read. A relative word counts only if it exists on disk from the session's cwd, so grep patterns are not taken for paths. A `cd` inside the command moves that cwd; a `cd` to a variable stops relative matching for the rest of the command.
+- A path is a write (`w: true`) when it is a redirect target, a `tee`/`rm`/`touch`/`mkdir` operand, the destination of `cp`/`mv`/`install`/`ln`/`rsync`, a `mv` source, or a file operand of `sed -i`/`perl -i`. A `cp` source is a read. The report drops writes by default.
+- Commands are capped at 64 KB and 200 paths per call. A 5,000-line heredoc plus 2,000 redirects parses in about 10 ms.
+- If the wiki root does not exist (moved or renamed), the hook logs nothing and creates nothing.
 - It exits 0 on every path: bad JSON, empty stdin, unwritable log, unset root. A `recover` wraps the run.
-- The nightly's cwd is the home directory, so cwd can't identify it. The hook reads the first 8 KB of the session transcript, finds the scheduled-task wrapper and tags `kind: nightly`. Set `WIKI_NIGHTLY_TASK` if your task has another name.
+- The nightly's cwd is the home directory, so cwd can't identify it. The hook reads the first 8 KB of the session transcript, finds the scheduled-task wrapper and tags `kind: nightly`. Other scheduled tasks get `kind: scheduled`.
+- Automated code-review runs count as `interactive` unless you set `main.reviewMarker` at build time: a regexp matched against the transcript head, for example the opening words of your review prompt. Matching sessions get `kind: pr-review`. The backtest above split them out this way.
 - It writes one `write()` per call to an `O_APPEND` file, so lines from parallel sessions do not interleave.
-- Latency, measured at load average 25 to 55 on 10 cores: median 11 to 15 ms, p95 18 to 36 ms. `/usr/bin/true` took 5 ms and a C program that only reads stdin took 9 to 10 ms under the same load, so process start sets the floor. A `sh` plus `jq` version took 80 to 100 ms median, which is why the hook is a compiled binary. Hooks run in parallel, so a slower hook beside this one hides its time.
+- Latency, measured at load average 50 to 85 on 10 cores: median 14 to 16 ms, p95 30 to 68 ms. `/usr/bin/true` took 5 ms and a C program that only reads stdin took 9 to 10 ms under the same load, so process start sets the floor. A `sh` plus `jq` version took 80 to 100 ms median, which is why the hook is a compiled binary. Hooks run in parallel, so a slower hook beside this one hides its time.
 - Volume: about 4,900 reads in 60 days, about 16 KB of log a day.
 
 ## Install
 
 ```bash
 cd hooks/wiki-readlog
+go test ./...
 go build -trimpath -ldflags="-s -w -X main.defaultRoot=$WIKI_ROOT" -o ~/.claude/hooks/wiki-readlog .
 cp ../../scripts/read_report.py "$WIKI_ROOT/scripts/"
 echo 'state/' >> "$WIKI_ROOT/.gitignore"
@@ -117,22 +118,23 @@ Back up `~/.claude/settings.json`, then add this entry to the `hooks.PostToolUse
 }
 ```
 
-Replace `<HOME>` with your home directory: exec-form hooks run without a shell, so `~` and `$HOME` are not expanded. Then read any wiki page in a new session and run:
+Replace `<HOME>` with your home directory: exec-form hooks run without a shell, so `~` and `$HOME` are not expanded.
+
+Hooks do not inherit your shell's environment, so set options at build time with more `-X` flags:
+
+- `-X main.nightlyTask=<name>` if your nightly scheduled task is not named `wiki-nightly`.
+- `-X 'main.reviewMarker=<regexp>'` to tag automated review sessions as `pr-review`.
+
+The env vars `WIKI_ROOT`, `WIKI_READS_LOG`, `WIKI_NIGHTLY_TASK` and `WIKI_REVIEW_MARKER` override the built-in values. They take effect only if set in the `env` block of `settings.json`, which applies to every session.
+
+Then read any wiki page in a new session and run:
 
 ```bash
 tail -1 "$WIKI_ROOT/state/reads.jsonl"
 python3 "$WIKI_ROOT/scripts/read_report.py"
 ```
 
-## Patches the live wiki needs
-
-- Add `state/` to the layout and the usage rule in the wiki's `CLAUDE.md` (same change as the template).
-- Add one `upgrade | readlog` entry to `log.md`.
-
-No change to the nightly or `wiki-query` is needed: the hook tags nightly reads itself.
-
 ## Open questions
 
 - Should the hook also log the file names a Grep matched (from `tool_response`, names only)? That would turn the 39% of directory-level greps into page-level counts.
 - The log stores paths of people pages next to session ids. It stays local and gitignored, like the pages. Decide whether that is acceptable or whether `wiki/people/` paths should be reduced to the directory.
-- Reads outside Claude Code (editors, Obsidian) are not counted. Never-read lists are an upper bound on unused pages.

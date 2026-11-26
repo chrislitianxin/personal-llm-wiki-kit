@@ -520,8 +520,10 @@ Rules that prevent the mechanical failures that recur when an LLM maintains a wi
    run this at close-out alongside `lint.py`. QMD is an optional accelerator, never a hard dependency.
 
 4. **Usage is measured, not guessed** (if the `wiki-readlog` hook is installed). Run
-   `python3 scripts/read_report.py --kind interactive --unread` before proposing merges or archives.
-   `log.md` query entries undercount reads: most sessions read pages directly.
+   `python3 <WIKI_ROOT>/scripts/read_report.py --kind interactive --unread` before proposing merges
+   or archives. `log.md` query entries undercount reads: most sessions read pages directly. Wait for
+   4 weeks of data before acting. Keep unread decision records. A directory grep and reads in an
+   editor do not count as page reads, so the unread list is an upper bound.
 
 Owner convention: **the wiki owner has no `people/` page by design** — refer to the owner as plain
 text, never `[[owner-handle]]`. (`lint.py` flags live owner-links unless you pass `--owner`.)
