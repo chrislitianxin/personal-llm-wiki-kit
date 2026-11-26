@@ -31,6 +31,7 @@ Reference for grading `wiki/eval/questions.jsonl`. A question without a `categor
 
 - Core: events inside the window, each with a date. Events before the window do not count.
 - Restating current status with no dates is FAIL.
+- When the key names items still open at the end of the window, the answer must say they are open. Listing them as started is not enough.
 - Re-check every PR or ticket state in the key when `as_of` is older than the run date.
 
 ## volatile
