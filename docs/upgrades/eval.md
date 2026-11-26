@@ -44,12 +44,11 @@ Prediction before any agent runs: locate 1/5. It held. The wiki records where a 
 
 ## What was built
 
-- `skills/wiki-eval/question-types.md`: grading rules for three new question types.
-  - locate passes on the right path or URL, checked with `test -e`; "not recorded" is a counted gap, not a wrong answer.
-  - since needs dated events inside the window.
-  - volatile is graded against a `verify` command run at grading time; a dated-but-stale answer is PASS*.
-- `skills/wiki-eval/questions.example.jsonl`: a template with made-up examples of each type. The real questions and keys stay in the private wiki.
-- In the live install (not in this PR): the eval skill reads the new optional fields (`category`, `expected_locations`, `pass_rule`, `verify`, `as_of`) and takes `--file` to run a draft question file before the owner adopts it.
+- `skills/wiki-eval/question-types.md`: fields, verdicts and grading rules for three new question types, with one made-up example of each. The real questions and keys stay in the private wiki.
+  - locate passes on the right path or URL, checked with `test -e`. "Not recorded" is `FAIL (gap)`, reported apart from wrong answers, also when the answer offers a labelled guess.
+  - since needs dated events inside the window and must say which named items are still open.
+  - volatile is graded against a `verify` command run at grading time. Out of date but dated is `FAIL (dated)`; a `verify` that cannot run is `SKIPPED`.
+- In the live install (not in this PR): the eval skill applies these rules and takes `--file` to run a draft question file before the owner adopts it. The kit's eval skill does not read `question-types.md` yet. That needs one line in `skills/wiki-eval/SKILL.md` once the eval-skill port merges.
 
 ## Patches the live wiki needs
 
@@ -58,5 +57,4 @@ None to shared files. The draft question file sits beside the current one until 
 ## Open questions
 
 - A locate question whose target the wiki never recorded can only pass after a locator index exists. The baseline is meant to be the "before" for that change. If the locator index is built from exactly these targets, the "after" overfits. Index by type (all strategies, all recordings, all docs), then re-run.
-- Volatile questions need network access at grading time. A run without it should mark them skipped, not pass them on the stored key.
 - Keys older than 60 days should be re-checked before a run. Should the nightly flag them, or only the eval run?
