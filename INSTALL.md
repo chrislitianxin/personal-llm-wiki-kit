@@ -67,16 +67,14 @@ printf 'state/inbox-items.json*\n' >> "$WIKI_ROOT/.gitignore"
 To check PR state for short refs like `api#123`, map them in
 `$WIKI_ROOT/state/inbox-config.json`: `{"repos": {"api": "my-org/api-service"}}`.
 
-Optional: the locator registry (`wiki/locators.md`, the Locate workflow). Copy the script and,
-if your recordings or test results live outside `$DOCS_ROOT`, write a `locators.config.json`
-(keys are documented at the top of the script):
 Optional: the locator registry (`wiki/locators.md`, the Locate workflow). Without the script the
 nightly skips PASS 6 and the Locate workflow goes straight to its fallback searches. To install,
 copy the script and, if your recordings or test results live outside `$DOCS_ROOT`, write a
 `locators.config.json` (keys are documented at the top of the script). The script reads claude.ai
 artifact titles from session transcripts and drops every session whose prompts match its
 sensitivity filter (people, reviews, careers); a `scripts/capture_sessions.py` next to it replaces
-the built-in filter. Its cache lives in `~/.cache/wiki-locators/`.
+the built-in filter. Its cache lives in `~/.cache/wiki-locators/<wiki folder>-<hash>/`, one folder per wiki,
+and is discarded whenever the filter's source changes.
 
 ```bash
 cp scripts/build_locators.py "$WIKI_ROOT/scripts/"

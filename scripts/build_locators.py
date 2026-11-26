@@ -16,19 +16,23 @@ Paths and project aliases come from $WIKI_ROOT/locators.config.json (keys below)
 The claude.ai artifact list comes from two places:
   1. <cache>/artifacts-list.txt: the text an Artifact `action: list, scope: all`
      call returns. The script cannot call claude.ai itself.
+     <cache> is ~/.cache/wiki-locators/<wiki folder>-<hash of its path>/, or
+     $WIKI_LOCATORS_CACHE when set.
   2. Session transcripts under ~/.claude/projects (top-level and subagent):
      every Artifact publish, Artifact list result and Claude Docs create.
      Parsed incrementally into <cache>/transcripts.json. Sessions whose prompts
-     match the sensitivity filter contribute nothing.
+     match the sensitivity filter contribute nothing. The cache records a hash
+     of the filter source; any change to the filter discards it and rescans.
 
 Exit codes: 0 built (or unchanged), 1 failed (page left as it was), 3 another
 build holds the lock.
 """
-import argparse, fcntl, glob, html, json, os, re, subprocess, sys, tempfile, time
+import argparse, fcntl, glob, hashlib, html, json, os, re, shutil, subprocess, sys, tempfile, time
 from datetime import datetime
 
 HOME = os.path.expanduser("~")
-CACHE = os.environ.get("WIKI_LOCATORS_CACHE") or os.path.join(HOME, ".cache", "wiki-locators")
+CACHE_BASE = os.path.join(HOME, ".cache", "wiki-locators")
+CACHE = ""  # set by set_cache(); one folder per wiki root so two wikis never share records
 TRANSCRIPTS = os.environ.get("WIKI_LOCATORS_TRANSCRIPTS") or os.path.join(HOME, ".claude", "projects")
 UNASSIGNED = "(unassigned)"
 
@@ -63,6 +67,23 @@ DOCS, VIDEO_DIRS, DEMO_GLOBS, RESULTS_ROOTS = "", [], [], []
 FOLDER_PROJECT, ALIASES = {}, []
 AS_OF = None
 WARN = []
+
+def set_cache(root):
+    global CACHE
+    env = os.environ.get("WIKI_LOCATORS_CACHE")
+    if env:
+        CACHE = env
+        return
+    real = os.path.realpath(root)
+    CACHE = os.path.join(CACHE_BASE, os.path.basename(real) + "-" + hashlib.sha1(real.encode()).hexdigest()[:8])
+    legacy = os.path.join(CACHE_BASE, "artifacts-list.txt")
+    mine = os.path.join(CACHE, "artifacts-list.txt")
+    if os.path.isfile(legacy) and not os.path.exists(mine):
+        os.makedirs(CACHE, exist_ok=True)
+        try:
+            shutil.copy2(legacy, mine)
+        except OSError:
+            pass
 
 def warn(msg):
     WARN.append(msg)
@@ -425,6 +446,10 @@ try:
     from capture_sessions import sensitive_match as _sensitive_match, SKIP_SKILLS as _SKIP_SKILLS, \
         human_prompt as _human_prompt, skill_of as _skill_of
     FILTER = "capture_sessions"
+    try:
+        _src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "capture_sessions.py"), "rb").read()
+    except OSError:
+        _src = b""
 except Exception:
     _SENSITIVE = re.compile(
         r"perf(ormance)?[- ](review|cycle|rating|calibration)|self[- ](assessment|evaluation)|review cycle"
@@ -441,6 +466,8 @@ except Exception:
         m = re.search(r"skills/([\w-]+)", t[:300]) or re.search(r"<command-name>/?([\w:-]+)</command-name>", t)
         return m.group(1).split(":")[-1] if m else None
     FILTER = "builtin"
+    _src = _SENSITIVE.pattern.encode() + repr(sorted(_SKIP_SKILLS)).encode()
+FILTER_ID = f"{FILTER}:{hashlib.sha1(_src).hexdigest()[:10]}"
 
 def session_is_sensitive(path):
     """True when the session's user prompts match the filter. Reads only user turns."""
@@ -567,8 +594,9 @@ def transcript_artifacts(budget_s=40.0):
             state = json.load(open(state_p, encoding="utf-8"))
         except (OSError, ValueError) as ex:
             warn(f"transcript cache unreadable ({ex}); rebuilding it")
-    if state.get("__version__") != STATE_VERSION:
-        state = {"__version__": STATE_VERSION}
+    version = f"{STATE_VERSION}:{FILTER_ID}"
+    if state.get("__version__") != version:
+        state = {"__version__": version}
     todo = []
     for fp, parent in transcript_files():
         st = stat(fp)
@@ -717,6 +745,8 @@ def render(entries, meta):
 def build(root, as_of=None, budget_s=40.0):
     global AS_OF
     AS_OF = as_of
+    if not CACHE:
+        set_cache(root)
     configure(root)
     projects = load_projects(root)
     mapper = Mapper(projects)
@@ -734,7 +764,7 @@ def build(root, as_of=None, budget_s=40.0):
         if k in seen: continue
         seen.add(k); uniq.append(e)
     print(f"entries={len(uniq)} transcripts_parsed={n_new} transcripts_pending={n_left} ({secs:.1f}s) "
-          f"artifacts_listed={len(cached_list)} artifacts_mined={len(mined)} filter={FILTER}", file=sys.stderr)
+          f"artifacts_listed={len(cached_list)} artifacts_mined={len(mined)} filter={FILTER_ID}", file=sys.stderr)
     return uniq, {"slugs": set(projects), "pending": n_left, "has_list": bool(cached_list)}
 
 def lock():
@@ -761,6 +791,7 @@ def main():
                     help="seconds to spend parsing new transcripts (0 = no limit); the rest wait for the next run")
     ap.add_argument("--dry-run", action="store_true", help="print the page instead of writing it")
     a = ap.parse_args()
+    set_cache(a.wiki_root)
     held = lock()
     try:
         if a.artifacts_list:

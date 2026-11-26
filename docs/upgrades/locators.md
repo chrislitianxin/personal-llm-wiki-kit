@@ -53,7 +53,7 @@ None of these fit a file registry. Session search tools already cover past sessi
 - Links in `wiki/projects/*.md` (Confluence, Google Docs/Drive, claude.ai, Figma, PRs).
 - Demo recordings in `video_dirs` and `demo_globs`, titled from a sibling `<name>.video.json` when present.
 - Test and benchmark folders under `results_roots`.
-- claude.ai artifacts: a cached Artifact `list` text plus every Artifact publish, Artifact list result and Claude Docs create found in `~/.claude/projects/*/*.jsonl`. Transcript parsing is incremental (cache in `~/.cache/wiki-locators/`) and capped at 40 s per run.
+- claude.ai artifacts: a cached Artifact `list` text plus every Artifact publish, Artifact list result and Claude Docs create found in `~/.claude/projects/*/*.jsonl`. Transcript parsing is incremental and capped at 40 s per run. The cache lives in `~/.cache/wiki-locators/<wiki folder>-<hash>/`, one folder per wiki, and records a hash of the sensitivity filter's source; any change to the filter discards it and rescans.
 
 Project assignment, first hit wins. A `docs/<folder>` entry goes to the project whose slug equals the folder name, then the project page citing that exact file in `sources:`, then the `folder_project` map, then the project page citing that folder most often. Everything else goes to the project page citing the file in `sources:`, then the project page mentioning a ticket key found in the title or path, then the `aliases` regexes, then a hyphenated project slug in the path. The rest go under `Unassigned`.
 
