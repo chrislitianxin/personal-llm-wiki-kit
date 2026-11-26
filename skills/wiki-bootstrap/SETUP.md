@@ -22,7 +22,15 @@ ls ~/.claude/skills | grep wiki
 # expect: wiki-bootstrap  wiki-eval  wiki-inbox  wiki-ingest  wiki-query
 ```
 
-(From this kit: `for s in wiki-bootstrap wiki-ingest wiki-query wiki-inbox wiki-eval; do cp -R "skills/$s" ~/.claude/skills/; done`)
+From this kit, copy the skills and fill in the wiki path (the skills read `<WIKI_ROOT>/CLAUDE.md` first):
+
+```bash
+export WIKI_ROOT=~/dev/<team>/wiki DOCS_ROOT=~/dev/<team>/docs
+for s in wiki-bootstrap wiki-ingest wiki-query wiki-inbox wiki-eval; do cp -R "skills/$s" ~/.claude/skills/; done
+for f in ~/.claude/skills/wiki-{ingest,query,inbox,bootstrap,eval}/SKILL.md; do
+  sed -i '' "s|<WIKI_ROOT>|$WIKI_ROOT|g; s|<DOCS_ROOT>|$DOCS_ROOT|g; s|<USER_HOME>|$HOME|g" "$f"
+done
+```
 
 Then:
 - Pick an **empty** directory for the wiki — e.g. `~/dev/<team>/wiki`.
@@ -100,7 +108,8 @@ After bootstrap, maintain the wiki with the other skills:
 | `/wiki-query` | Ask questions and get answers grounded in the wiki. |
 | `/wiki-inbox` | Triage the overnight output from the `wiki-nightly` cron (see appendix). |
 
-Lint anytime: `python3 <wiki-root>/scripts/lint.py` (broken links, dangling wikilinks, bad
+Copy the linter in once, from this kit: `mkdir -p "$WIKI_ROOT/scripts" && cp scripts/lint.py "$WIKI_ROOT/scripts/"`.
+Then lint anytime: `python3 "$WIKI_ROOT/scripts/lint.py"` (broken links, dangling wikilinks, bad
 frontmatter, index drift).
 
 ---
@@ -155,9 +164,10 @@ Specifically:
   transcripts; (4) source-drift check (SHA-256 vs <my wiki>/.wiki-source-hashes.json);
   (5) calendar lookahead (next 7 days, prep-worthy meetings only). Skip any pass whose MCP
   is unavailable.
-- Idempotency: read the last 30 days of my log.md, build seen-sets from the "Processed ..."
+- Idempotency: read the last 90 days of my log.md, build seen-sets from the "Processed ..."
   lines (Slack ts, PR ids, Drive note ids), dedup, and use a gap-aware lookback window (start
-  from the last distill entry, not a fixed 24h) so a skipped night self-heals.
+  from the last complete distill entry, not a fixed 24h; a 30-day floor if none is found) so a
+  skipped night self-heals. Write the log entry even on a partial run, marked PARTIAL.
 - Honor my CLAUDE.md hard rules: people pages are allowlist-gated, sensitivity:high is never
   auto-written, never send Slack messages, never modify CLAUDE.md or sources/docs.
 - Write the morning summary to <my wiki>/inbox.md and append the mandatory log.md entry with

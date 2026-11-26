@@ -45,8 +45,8 @@ python3 skills/wiki-bootstrap/scripts/scaffold.py --target "$WIKI_ROOT" --no-sna
 ```
 
 Do not delete the marker comment at the top of `CLAUDE.md`. Without it,
-`/wiki-bootstrap` treats the wiki as someone else's: it seeds nothing, leaves
-`index.md` alone, and stops to ask before writing pages.
+`/wiki-bootstrap` handles the wiki as a foreign one. It seeds no files, does
+not regenerate `index.md`, and stops to ask before writing pages.
 
 And copy the linter into your wiki (the skills' close-out gate references it at
 `$WIKI_ROOT/scripts/lint.py`):

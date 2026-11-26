@@ -42,7 +42,7 @@ BFS traversal uses to expand the wiki from a seed set.
 ## Idempotency model (no state files)
 
 The cron and skills are **idempotent without a state DB**. They reconstruct
-"what's already been done" by reading the last 30 days of `log.md` on each
+"what's already been done" by reading the last 90 days of `log.md` on each
 run:
 
 ```

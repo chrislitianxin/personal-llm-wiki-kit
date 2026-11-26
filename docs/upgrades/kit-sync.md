@@ -59,7 +59,7 @@ Classes: **G** generic improvement, **S** specific to the owner's org, **B** bug
 | 5 | The nightly carries baked-in placeholder repos, 9 placeholder channels and a placeholder manager list that INSTALL never mentions. | read from `CLAUDE.md` Configuration and `slack-channels.md`; 0 left |
 | 6 | Nightly appends to `CLAUDE.md` while forbidding edits to it. | appends to `slack-channels.md` |
 | 7 | `lint.py` outside a wiki prints "clean — 0 pages", exit 0. | exit 2 with an error |
-| 8 | Two `CLAUDE.md` templates have drifted (467 vs 341 lines); the bootstrap one has no `now.md` brief. | not fixed |
+| 8 | Two `CLAUDE.md` templates have drifted (467 vs 341 lines). `scaffold.py` renders the bootstrap one, which is still schema v1: no `now.md` brief, no history rules, no announcement-sweep key, and nothing seeds `wiki/meta/slack-channels.md`. A bootstrap-built wiki's nightly runs PASS 1 on DMs and @-mentions only and skips PASS 1b, and says so in the inbox. | not fixed |
 | 9 | `checkpoint.py` and nightly PASS 3 store hashes in different shapes. | not fixed |
 | 10 | `checkpoint.py` writes `[[slug]]` index entries; `lint.py` expects `wiki/<dir>/<slug>.md`, so every bootstrap-built wiki fails lint. Same bug live. | path links; lint exit 0 |
 
@@ -68,6 +68,16 @@ Not covered: anything that needs Claude Code itself (skill invocation, the `work
 ## Scrub
 
 Each commit's diff was grepped for the org and product names, the old backend repo prefix, the live allowlist's names and handles, Slack IDs (`C0`, `U0`, `D0` + 6 or more characters), email addresses and macOS home-directory paths. Every commit and the full branch diff came back empty. The name check also matches one English verb that is an allowlisted first name; the new `wiki-eval` text avoids it, and one older use in `CLAUDE.md.tmpl` predates this branch.
+
+## Pre-PR review
+
+An author-side review of the branch kept 11 findings after validation. Fixed in the last commit:
+- A `PARTIAL` log entry no longer moves the nightly's window forward, so work a cut-short run skipped is re-pulled next time.
+- PASS 1, PASS 2 and calendar prep skip and report when their config still holds placeholders. Before, only PASS 1b did.
+- `lint.py` rejects an explicit `--wiki-root` without `index.md`, and a blank `history:` no longer captures the next frontmatter key.
+- `SETUP.md` now fills `<WIKI_ROOT>` after copying the skills and copies `lint.py` into the wiki. It and `ARCHITECTURE.md` say 90 days, matching the nightly.
+
+Not fixed: banned-style phrases and a stale "four skills" count in `docs/gbrain-review.md` and `SETUP.md`, which predate this branch; the bootstrap template gap (item 8).
 
 ## Left out
 

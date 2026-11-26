@@ -322,7 +322,7 @@ What follows from this — open work, watch-outs, what could go wrong.
 This is the nightly job. See `scheduled-tasks/wiki-nightly/` (if configured).
 
 1. Pull from Slack channels matching `*<product>*` + DMs + @-mentions of the user
-   over the configured window (default: last 24h).
+   since the last complete nightly run (see the nightly task's window rules).
 2. For each thread, ask: did something happen here worth remembering?
    - A decision (small or large) → write/update `decisions/<date>-<slug>.md`
    - Project status / blocker → update `projects/<slug>.md` Status section

@@ -17,7 +17,7 @@ Build three sets: `seen_slack_ts`, `seen_pr_ids`, and `seen_drive_ids`. Skip any
 
 **Parse defensively — past entries may annotate their IDs.** A field can carry trailing prose (`<repo>#123 (SNAPSHOTTED`, `<drive-id> (<meeting title> — INGESTED). Skipped low-signal: ...`). For each comma-separated field take the **leading token only** — `^([A-Za-z0-9_.\-]+)#(\d+)` for PRs, `^\d{10}\.\d+` for Slack ts, `^[A-Za-z0-9_\-]{20,}` for Drive ids — and discard the remainder. Do not assume the field is a bare id.
 
-THIRD (gap-aware window): determine the lookback window from the log, NOT a fixed 24h. From the 90-day read above, find the most recent `## [YYYY-MM-DD] distill | nightly` entry and set `WINDOW_START` = that date at 00:00 local. Passes 1, 1b, 2, and 2b pull from `WINDOW_START` → now, so a skipped run (cron didn't fire, laptop asleep, MCP down, run crashed) self-heals on the next run instead of silently dropping everything older than 24h. The `seen_slack_ts` / `seen_pr_ids` / `seen_drive_ids` dedup above makes the wider re-pull safe (no double-processing). Passes 3 (drift) and 4 (calendar) are NOT windowed and are unaffected.
+THIRD (gap-aware window): determine the lookback window from the log, NOT a fixed 24h. From the 90-day read above, find the most recent `## [YYYY-MM-DD] distill | nightly` entry **that is not marked `PARTIAL`** and set `WINDOW_START` = that date at 00:00 local. A `PARTIAL` entry does not move the window forward: the next run re-pulls from the last complete run, and the dedup sets skip what the partial run did finish. Passes 1, 1b, 2, and 2b pull from `WINDOW_START` → now, so a skipped run (cron didn't fire, laptop asleep, MCP down, run crashed) self-heals on the next run instead of silently dropping everything older than 24h. The `seen_slack_ts` / `seen_pr_ids` / `seen_drive_ids` dedup above makes the wider re-pull safe (no double-processing). Passes 3 (drift) and 4 (calendar) are NOT windowed and are unaffected.
 
 **No 24h fallback.** If no `distill | nightly` entry exists anywhere in the 90-day read, do NOT fall back to now − 24h: the longer the outage, the *wider* the window must be. Set `WINDOW_START` = now − 30 days, cap the passes at that, and state at the top of the inbox that no prior nightly was found in 90 days, so the window is a **30-day floor and coverage before it is unverified**. On the very first run of a new wiki, say that instead.
 
@@ -26,7 +26,7 @@ THIRD (gap-aware window): determine the lookback window from the log, NOT a fixe
   - Compute the **expected run dates** between `WINDOW_START` and now from the task's cron, compare against the `distill | nightly` entries actually present, and report the difference in the inbox as `N expected runs, M logged, K missing (dates)`.
   - A run that **fired but produced no log entry** (the task's `lastRunAt` advanced while no entry appeared) is a *crash or timeout*, not a missed dispatch. Say which one it was if you can tell them apart, and never assert "the cron did not fire" without checking. If the scheduled-tasks MCP is available, `list_scheduled_tasks` gives `lastRunAt` / `nextRunAt` / `enabled` for `wiki-nightly`; use it rather than inferring.
 
-**Write the log entry even if the run is cut short (checkpoint rule).** The `Processed …` lines are what make the next window correct, so a partial run must still append its entry, with whatever it did process, plus `PARTIAL: <what was skipped and why>` in the header. A crashed run that logs nothing makes the next run re-pull work it already did and look like a dispatch failure. If you are running low on context or time, stop collecting and go straight to writing the log + inbox; never exit without an entry.
+**Write the log entry even if the run is cut short (checkpoint rule).** The `Processed …` lines are what keep the next run from redoing work, so a partial run must still append its entry, with whatever it did process, plus `PARTIAL: <what was skipped and why>` in the header. Run-health counts a `PARTIAL` entry as a partial run, not a logged one. A crashed run that logs nothing makes the next run re-pull work it already did and look like a dispatch failure. If you are running low on context or time, stop collecting and go straight to writing the log + inbox; never exit without an entry.
 
 **Gap-run discipline (window > 2 days).** A wide window is denser than a nightly one (a 7-day catch-up can meet the PR filter 90 times), so cost-control the passes and be explicit about it:
   - Prioritize: user-authored PRs and the user's own meetings first, then the rest.
@@ -38,6 +38,7 @@ Do the following passes, in order:
 PASS 1 — Slack distill (distill, never store raw):
   - Use the Slack MCP tools if available (slack_search_channels for exhaustive channel discovery, slack_list_channels, slack_read_messages, slack_get_thread, slack_list_users — or your environment's equivalents).
   - If Slack MCP is NOT connected: skip this pass, note in the inbox that Slack ingest was skipped because MCP is unavailable, and continue to PASS 2.
+  - If the product keyword in `slack-channels.md` is still `<product>` or another `<placeholder>`, skip the channel scan (DMs and @-mentions still run) and say so in the inbox.
   - Otherwise, pull from `WINDOW_START` → now (see THIRD above) from: (a) every Slack channel whose name contains "<product>" as a **substring anywhere** (case-insensitive — NOT a `#<product>-*` prefix match; this catches `prj-*-<product>-*` channels too, not just `#<product>-*`), (b) all DMs, and (c) threads where the user is @-mentioned.
   - **Per-project channels the user is a member of are never long-tail.** If `slack-channels.md` names a per-project channel pattern (e.g. `#<product>-prj-*`), scan every matching channel the user is a **member** of in full over the whole window, enumerate them by membership rather than trusting the backstop list, and never file them under "the long tail was empty". If one can't be read, report it as a visible gap. Scope cuts and "you are blocking us" messages tend to land only in these channels.
   - **Channel enumeration must be exhaustive — this is the usual miss:**
@@ -68,6 +69,7 @@ PASS 1b — Announcement sweep (impact-filtered, distill-only — per ADR-006):
   - DISCARD raw text after. Everything not matching the filter is ignored, never stored.
 
 PASS 2 — PR ingest (related PRs only):
+  - If "Configuration → Repos in scope" is empty or still holds `<placeholders>`, skip this pass and say so in the inbox.
   - For each repo in CLAUDE.md "Configuration → Repos in scope", in the listed order:
     - Use `gh pr list` (with --search and --json) to find PRs since `WINDOW_START` (see THIRD above) that are RELATED to the user — i.e., authored by them OR they are a reviewer/requested-reviewer. Skip PRs that don't meet this filter.
     - **Idempotency check (ADR-001)**: for each qualifying PR, build identifier `f"{repo}#{pr.number}"`. If it's in `seen_pr_ids`, SKIP — already snapshotted in a previous run.
@@ -103,7 +105,7 @@ PASS 3 — Source drift check (per ADR-003):
 
 PASS 4 — Calendar lookahead (per ADR-006):
   - Use the Calendar MCP (`list_events`) for the next 7 days. If unavailable, skip.
-  - Surface ONLY meetings that need PREP: 1:1s with the manager, skip-level and stakeholders named in CLAUDE.md "Configuration", design/decision reviews, and anything the user owns or is presenting. SKIP routine standups, socials, and all-hands (unless the user is presenting).
+  - Surface ONLY meetings that need PREP: 1:1s with the manager, skip-level and stakeholders named in CLAUDE.md "Configuration" (skip this criterion while those names are still `<placeholders>`, and say so), design/decision reviews, and anything the user owns or is presenting. SKIP routine standups, socials, and all-hands (unless the user is presenting).
   - For each, write a one-line prep note (e.g., "weekly with manager — pull recent [[<project-slug>]] status").
   - NO idempotency — this is a rolling lookahead; regenerate fresh each run.
   - Output → "Upcoming (next 7 days)" inbox section. Omit the section if Calendar MCP is unavailable or nothing needs prep.

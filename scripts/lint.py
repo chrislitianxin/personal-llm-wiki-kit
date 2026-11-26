@@ -87,7 +87,7 @@ def main():
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
     root = args.wiki_root or find_wiki_root(os.getcwd())
-    if not root or not os.path.isdir(os.path.join(root, "wiki")):
+    if not root or not is_wiki_root(root):
         print(f"error: no wiki found (need wiki/ and index.md); pass --wiki-root. Looked at: {root or os.getcwd()}",
               file=sys.stderr)
         return 2
@@ -133,7 +133,7 @@ def main():
             issues.append(("bad-tier-enum", rel, tm.group(1)))
 
         # 4b. split pages (schema v2) keep Status / Recent activity as current state only
-        hm = re.search(r"^history:\s*(\S+)", fm, re.MULTILINE)
+        hm = re.search(r"^history:[ \t]*([^\s#]+)", fm, re.MULTILINE)
         if hm:
             if hm.group(1) not in slugs:
                 issues.append(("missing-history-file", rel, hm.group(1)))
