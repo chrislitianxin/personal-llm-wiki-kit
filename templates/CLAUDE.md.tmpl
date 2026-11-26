@@ -341,7 +341,8 @@ Requests like "pull up the spec for X", "find the demo video", "where are the te
 
 1. Grep `wiki/locators.md` first: `grep -i '<word>' wiki/locators.md`, one specific word at a
    time (a project slug, ticket key, or the noun from the request). Do not read the whole file.
-   Each line is `type · title — where · date`.
+   Each line is `type · title — where · date`. If `wiki/locators.md` does not exist (the script
+   is optional), go to step 3.
 2. If a line matches, open the path or URL it gives and confirm it is the thing asked for.
 3. If nothing matches, the target is likely in a place the registry does not cover: code in a
    repo, Slack, a session transcript, Confluence/Drive pages no wiki page links, or it does not

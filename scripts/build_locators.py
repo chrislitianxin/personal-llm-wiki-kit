@@ -2,46 +2,52 @@
 """Build wiki/locators.md: where specs, TDDs, design docs, artifacts, demo
 recordings, benchmark reports, test strategies/results and PR snapshots live.
 
-Stdlib only. Idempotent: the output depends only on what is on disk (plus the
-caches under ~/.cache/wiki-locators/), and the file is rewritten only when its
-body changes.
+Stdlib only. The page is rewritten only when an entry changes.
 
 Usage:
-  python3 scripts/build_locators.py                 # write wiki/locators.md
-  Paths and project aliases come from $WIKI_ROOT/locators.config.json (see configure()).
+  python3 scripts/build_locators.py                    # write wiki/locators.md
   python3 scripts/build_locators.py --as-of 2026-10-15 --json out.json
-                                                    # entries that existed then
+                                                       # entries dated on or before then
   python3 scripts/build_locators.py --artifacts-list FILE
-                                                    # refresh the claude.ai list cache
+                                                       # refresh the claude.ai list cache, then build
+
+Paths and project aliases come from $WIKI_ROOT/locators.config.json (keys below).
 
 The claude.ai artifact list comes from two places:
-  1. ~/.cache/wiki-locators/artifacts-list.txt — the text an Artifact
-     `action: list, scope: all` call returns. A session with the Artifact tool
-     refreshes it; the script cannot call claude.ai itself.
-  2. Session transcripts under ~/.claude/projects — every Artifact publish and
-     every Claude Docs create, with its URL. Parsed incrementally; per-file
-     results are cached in ~/.cache/wiki-locators/transcripts.json.
+  1. <cache>/artifacts-list.txt: the text an Artifact `action: list, scope: all`
+     call returns. The script cannot call claude.ai itself.
+  2. Session transcripts under ~/.claude/projects (top-level and subagent):
+     every Artifact publish, Artifact list result and Claude Docs create.
+     Parsed incrementally into <cache>/transcripts.json. Sessions whose prompts
+     match the sensitivity filter contribute nothing.
+
+Exit codes: 0 built (or unchanged), 1 failed (page left as it was), 3 another
+build holds the lock.
 """
-import argparse, glob, html, json, os, re, subprocess, sys, time
+import argparse, fcntl, glob, html, json, os, re, subprocess, sys, tempfile, time
 from datetime import datetime
 
 HOME = os.path.expanduser("~")
 CACHE = os.environ.get("WIKI_LOCATORS_CACHE") or os.path.join(HOME, ".cache", "wiki-locators")
-TRANSCRIPTS = os.path.join(HOME, ".claude", "projects")
+TRANSCRIPTS = os.environ.get("WIKI_LOCATORS_TRANSCRIPTS") or os.path.join(HOME, ".claude", "projects")
+UNASSIGNED = "(unassigned)"
 
 DOC_EXT = {".md", ".html", ".pdf", ".docx"}
 VIDEO_EXT = {".mp4", ".mov", ".webm"}
 SKIP_DIRS = {"node_modules", ".git", "runs", "corpus", "pairs", "raw", "data", "fixtures", "out", "src", "tools",
              "scripts", "replays", "dist", "build", "__pycache__", ".venv", "venv", "assets", "images", "img",
              "screenshots", "shots", "frames", "clips", "logs", "cache", "evidence", "reference"}
-TYPED = re.compile(r"(spec|tdd|prd|design|architecture|plan|roadmap|strateg|result|report|verdict|bench|"
-                   r"ablation|review|handoff|hand-off|brief|notes|readme|runbook|summary|findings|analysis|"
-                   r"decision|proposal|rfc|demo|script|changelog)", re.I)
+SKIP_DIR_RX = re.compile(r"(run|stream|eval)-?\d+$|ablation-")
+# Word-bounded so "inspect", "explanation", "preview" do not match.
+W = lambda rx: r"(?<![a-z])(" + rx + r")(?![a-z])"
+TYPED = re.compile(W(r"specs?|specification|tdd|prd|sdd|design|architecture|plans?|roadmap|strategy|results?|"
+                     r"reports?|verdict|bench|benchmarks?|ablation|reviews?|handoff|hand-off|brief|notes|readme|"
+                     r"runbook|summary|findings|analysis|decisions?|proposal|rfc|demo|script|changelog"), re.I)
 DOCS_CAP = 25          # doc entries per docs/<folder>, typed + newest first
-TICKET = re.compile(r"\b[A-Z][A-Z0-9]{1,9}-\d{2,6}\b")   # Jira-style keys tie files to projects
 PR_CAP = 3             # PR snapshots and PR links listed per project
+TICKET = re.compile(r"\b[A-Z][A-Z0-9]{1,9}-\d{2,6}\b")
 
-# Set by configure() from $WIKI_ROOT/locators.config.json. Every key is optional:
+# Every key of locators.config.json is optional:
 # {
 #   "docs_root": "~/dev/<org>/docs",            default: $WIKI_ROOT/sources/docs, resolved
 #   "video_dirs": ["~/Movies/demo-recording"],   folders holding demo recordings (two levels deep)
@@ -49,34 +55,82 @@ PR_CAP = 3             # PR snapshots and PR links listed per project
 #   "results_roots": [{"path": "~/dev/<org>/test-workspace", "label": "test-workspace",
 #                      "subdirs": {"test-strategies": "test-strategy", "test-runs": "test-results"}}],
 #   "skip_dirs": ["bench-runs"],                 more folder names to skip under docs_root
+#   "skip_dir_regex": "kit-\\d+$",               more folder-name patterns to skip
 #   "folder_project": {"<docs folder>": "<project slug>"},
 #   "aliases": [["<project slug>", "<regex matched against titles and paths>"]]
 # }
 DOCS, VIDEO_DIRS, DEMO_GLOBS, RESULTS_ROOTS = "", [], [], []
 FOLDER_PROJECT, ALIASES = {}, []
+AS_OF = None
+WARN = []
+
+def warn(msg):
+    WARN.append(msg)
+    print("warning: " + msg, file=sys.stderr)
 
 def configure(root):
-    global DOCS, VIDEO_DIRS, DEMO_GLOBS, RESULTS_ROOTS, FOLDER_PROJECT, ALIASES
+    global DOCS, VIDEO_DIRS, DEMO_GLOBS, RESULTS_ROOTS, FOLDER_PROJECT, ALIASES, SKIP_DIR_RX
     p = os.path.join(root, "locators.config.json")
-    cfg = json.load(open(p)) if os.path.isfile(p) else {}
-    x = lambda v: os.path.expanduser(v)
+    cfg = {}
+    if os.path.isfile(p):
+        try:
+            cfg = json.load(open(p, encoding="utf-8"))
+        except (OSError, ValueError) as ex:
+            warn(f"{p}: {ex}; using defaults")
+    x = os.path.expanduser
     DOCS = x(cfg.get("docs_root") or os.path.realpath(os.path.join(root, "sources", "docs")))
     VIDEO_DIRS = [x(d) for d in cfg.get("video_dirs", [os.path.join(HOME, "Movies")])]
     DEMO_GLOBS = [x(g) for g in cfg.get("demo_globs", [])]
-    RESULTS_ROOTS = [dict(r, path=x(r["path"])) for r in cfg.get("results_roots", [])]
+    RESULTS_ROOTS = []
+    for r in cfg.get("results_roots", []):
+        if isinstance(r, dict) and r.get("path"):
+            RESULTS_ROOTS.append(dict(r, path=x(r["path"])))
+        else:
+            warn(f"results_roots entry without a path skipped: {r!r}")
     SKIP_DIRS.update(cfg.get("skip_dirs", []))
+    if cfg.get("skip_dir_regex"):
+        try:
+            SKIP_DIR_RX = re.compile(SKIP_DIR_RX.pattern + "|" + cfg["skip_dir_regex"])
+        except re.error as ex:
+            warn(f"skip_dir_regex ignored: {ex}")
     FOLDER_PROJECT = cfg.get("folder_project", {})
-    ALIASES = [tuple(a) for a in cfg.get("aliases", [])]
+    ALIASES = []
+    for a in cfg.get("aliases", []):
+        try:
+            ALIASES.append((a[0], re.compile(a[1], re.I)))
+        except (re.error, IndexError, TypeError) as ex:
+            warn(f"alias {a!r} ignored: {ex}")
+
+# ---------------------------------------------------------------- file helpers
 
 def iso(ts):
     return datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
 
+def stat(path):
+    try:
+        return os.stat(path)
+    except OSError:
+        return None
+
 def born(path):
-    st = os.stat(path)
-    return iso(getattr(st, "st_birthtime", st.st_mtime))
+    st = stat(path)
+    return iso(getattr(st, "st_birthtime", st.st_mtime)) if st else ""
+
+def mtime(path):
+    st = stat(path)
+    return st.st_mtime if st else 0
+
+def in_window(date):
+    return AS_OF is None or (bool(date) and date <= AS_OF)
 
 def tilde(p):
     return "~" + p[len(HOME):] if p.startswith(HOME) else p
+
+def listdir(d):
+    try:
+        return sorted(os.listdir(d))
+    except OSError:
+        return []
 
 def read_head(path, n=6000):
     try:
@@ -97,46 +151,66 @@ def title_of(path):
     t = html.unescape(re.sub(r"<[^>]+>|\s+", " ", m.group(1))).strip() if m else ""
     return t[:120] or os.path.splitext(os.path.basename(path))[0]
 
+def has(rx, s):
+    return re.search(W(rx), s) is not None
+
 def classify(path, default="doc"):
     p = path.lower()
     name = os.path.basename(p)
     ext = os.path.splitext(p)[1]
     if ext in VIDEO_EXT: return "video"
-    if "test-strateg" in p or re.search(r"test[-_ ]plan|strategy", name): return "test-strategy"
-    if re.search(r"test-runs|test-artifacts", p) or re.search(r"result|verdict", name): return "test-results" if "bench" not in p else "benchmark"
-    if re.search(r"bench|ablation|calib", p): return "benchmark"
-    if re.search(r"\btdd\b|tdd[-_.]", name): return "tdd"
-    if re.search(r"\bprd\b|prd[-_.]", name): return "prd"
-    if re.search(r"spec", name): return "spec"
-    if re.search(r"design|architecture|\bsdd\b", name): return "design"
-    if re.search(r"plan|roadmap", name): return "plan"
-    if re.search(r"review", name): return "review"
-    if re.search(r"handoff|hand-off|brief", name): return "handoff"
-    if re.search(r"demo|script", name) and ext == ".md": return "demo-script"
+    if "test-strateg" in p or has(r"test[-_ ]plan|strategy", name): return "test-strategy"
+    if has(r"test-runs|test-artifacts", p) or has(r"results?|verdict", name):
+        return "benchmark" if has(r"bench|benchmarks?", p) else "test-results"
+    if has(r"bench|benchmarks?|ablation|calib", p): return "benchmark"
+    if has(r"tdd", name): return "tdd"
+    if has(r"prd", name): return "prd"
+    if has(r"specs?|specification", name): return "spec"
+    if has(r"design|architecture|sdd", name): return "design"
+    if has(r"plans?|roadmap", name): return "plan"
+    if has(r"reviews?", name): return "review"
+    if has(r"handoff|hand-off|brief", name): return "handoff"
+    if has(r"demo|script", name) and ext == ".md": return "demo-script"
     return default
 
+def write_atomic(path, text):
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".locators-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        try: os.unlink(tmp)
+        except OSError: pass
+        raise
+
 # ---------------------------------------------------------------- project map
+#
+# Assignment order, first hit wins:
+#   docs/<folder> entries: folder name equal to a project slug, then the project page
+#   citing that exact file in `sources:`, then `folder_project`, then the project page
+#   citing that folder most often.
+#   everything else: the project page citing the file in `sources:`, then a ticket key
+#   from a project page, then `aliases`, then a hyphenated project slug in the path.
 
 def load_projects(root):
-    """slug -> (sources set, ticket set) from wiki/projects/*.md."""
     out = {}
     for fp in glob.glob(os.path.join(root, "wiki", "projects", "*.md")):
         slug = os.path.basename(fp)[:-3]
         if slug.endswith(".history"):
             continue
         text = read_head(fp, 400000)
-        srcs = set(os.path.normpath(os.path.join(os.path.dirname(fp), s))
+        srcs = set(os.path.realpath(os.path.join(os.path.dirname(fp), s))
                    for s in re.findall(r"^\s*-\s+(\.\./\S+)\s*$", text.split("\n---", 1)[0], re.M))
-        tickets = set(m.upper() for m in TICKET.findall(text))
+        tickets = set(TICKET.findall(text))
         out[slug] = {"sources": srcs, "tickets": tickets, "text": text}
     return out
 
 class Mapper:
     def __init__(self, projects):
-        self.projects = projects
         self.slugs = set(projects)
         self.src_map = {}
-        for slug, p in projects.items():
+        for slug, p in sorted(projects.items()):
             for s in p["sources"]:
                 self.src_map.setdefault(s, slug)
         counts = {}
@@ -144,24 +218,28 @@ class Mapper:
             for t in p["tickets"]:
                 counts.setdefault(t, {}).setdefault(slug, 0)
                 counts[t][slug] += p["text"].count(t)
-        self.ticket = {t: max(c, key=c.get) for t, c in counts.items()}
+        self.ticket = {t: max(sorted(c), key=c.get) for t, c in counts.items()}
         folder_counts = {}
         for slug, p in projects.items():
             for f in re.findall(r"sources/docs/([^/\s)]+)/", p["text"]):
                 folder_counts.setdefault(f, {}).setdefault(slug, 0)
                 folder_counts[f][slug] += 1
-        self.folder = {f: max(c, key=c.get) for f, c in folder_counts.items()}
-        self.aliases = [(s, re.compile(r, re.I)) for s, r in ALIASES]
+        self.folder = {f: max(sorted(c), key=c.get) for f, c in folder_counts.items()}
 
-    def docs_folder(self, folder):
+    def source(self, path):
+        return self.src_map.get(os.path.realpath(path))
+
+    def docs_folder(self, folder, path=None):
         if folder in self.slugs: return folder
+        if path and self.source(path): return self.source(path)
         if folder in FOLDER_PROJECT: return FOLDER_PROJECT[folder]
         return self.folder.get(folder, "docs/" + folder)
 
-    def guess(self, text):
+    def guess(self, text, path=None):
+        if path and self.source(path): return self.source(path)
         for t in TICKET.findall(text):
-            if t.upper() in self.ticket: return self.ticket[t.upper()]
-        for slug, rx in self.aliases:
+            if t in self.ticket: return self.ticket[t]
+        for slug, rx in ALIASES:
             if rx.search(text): return slug
         low = text.lower().replace("_", "-").replace(" ", "-")
         for slug in sorted(self.slugs, key=len, reverse=True):
@@ -178,18 +256,21 @@ def E(type_, title, where, date, project, origin, extra=None):
 def walk_docs(mapper):
     out = []
     if not os.path.isdir(DOCS): return out
-    for folder in sorted(os.listdir(DOCS)):
+    for folder in listdir(DOCS):
         base = os.path.join(DOCS, folder)
         if not os.path.isdir(base) or folder.startswith(("_", ".")) or folder in SKIP_DIRS: continue
+        if not in_window(born(base)): continue
         proj = mapper.docs_folder(folder)
         out.append(E("folder", f"docs/{folder}", tilde(base) + "/", born(base), proj, "docs"))
         docs, vids, subcount = [], [], {}
         for cur, dirs, files in os.walk(base):
             depth = cur[len(base):].count(os.sep)
             dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith(".") and depth < 4
-                             and not re.match(r"(run|stream|eval)-?\d+$|ablation-", d))
+                             and not SKIP_DIR_RX.match(d))
             for fn in files:
                 fp = os.path.join(cur, fn)
+                date = born(fp)
+                if not date or not in_window(date): continue
                 ext = os.path.splitext(fn)[1].lower()
                 if ext in VIDEO_EXT:
                     vids.append(fp); continue
@@ -200,119 +281,121 @@ def walk_docs(mapper):
                 if depth == 0 or TYPED.search(fn):
                     docs.append(fp)
         def rank(fp):
-            typed = classify(fp) != "doc" or bool(re.match(r"readme", os.path.basename(fp), re.I))
-            return (0 if typed else 1, -os.stat(fp).st_mtime)
+            typed = classify(fp) != "doc" or has("readme", os.path.basename(fp).lower())
+            return (0 if typed else 1, -mtime(fp), fp)
         docs.sort(key=rank)
         for fp in docs[:DOCS_CAP]:
-            out.append(E(classify(fp), title_of(fp), tilde(fp), born(fp), proj, "docs"))
+            out.append(E(classify(fp), title_of(fp), tilde(fp), born(fp), mapper.docs_folder(folder, fp), "docs"))
         if len(docs) > DOCS_CAP:
             out.append(E("folder", f"{len(docs) - DOCS_CAP} more docs in docs/{folder}", tilde(base) + "/",
                          born(base), proj, "docs", {"more": True}))
         for sub, n in sorted(subcount.items()):
+            d = os.path.join(base, sub)
             if n >= 3:
-                d = os.path.join(base, sub)
                 out.append(E("folder", f"docs/{folder}/{sub} ({n} docs)", tilde(d) + "/", born(d), proj, "docs"))
         for fp in vids:
             out.append(E("video", video_title(fp), tilde(fp), born(fp), proj, "docs"))
     return out
 
 def video_title(fp):
-    stem = re.sub(r"\.(mp4|mov|webm)$", "", fp)
+    stem = re.sub(r"\.(mp4|mov|webm)$", "", fp, flags=re.I)
     meta = stem + ".video.json"
     if os.path.isfile(meta):
         try:
-            t = json.load(open(meta)).get("title")
-            if t: return t
-        except (OSError, ValueError):
+            t = json.load(open(meta, encoding="utf-8")).get("title")
+            if t: return str(t)
+        except (OSError, ValueError, AttributeError):
             pass
     return os.path.basename(stem)
 
 def walk_videos(mapper):
-    out, seen = [], set()
-    cands = []
+    out, cands = [], set()
     for d in VIDEO_DIRS:
         for depth_glob in ("*", "*/*"):
-            cands += glob.glob(os.path.join(d, depth_glob))
+            cands.update(glob.glob(os.path.join(d, depth_glob)))
     for pat in DEMO_GLOBS:
-        cands += glob.glob(pat)
+        cands.update(glob.glob(pat))
     for fp in sorted(cands):
-        if os.path.splitext(fp)[1].lower() not in VIDEO_EXT or ".raw." in fp or fp in seen: continue
-        seen.add(fp)
+        if os.path.splitext(fp)[1].lower() not in VIDEO_EXT or ".raw." in fp: continue
+        date = born(fp)
+        if not date or not in_window(date): continue
         t = video_title(fp)
-        if fp.endswith("/demo.mp4"): t = os.path.basename(os.path.dirname(fp)) + " (sa-demo-video)"
-        out.append(E("video", t, tilde(fp), born(fp), mapper.guess(fp + " " + t), "video"))
+        if os.path.basename(fp) == "demo.mp4": t = os.path.basename(os.path.dirname(fp)) + " (demo)"
+        out.append(E("video", t, tilde(fp), date, mapper.guess(fp + " " + t), "video"))
     return out
 
 def walk_workspace(mapper):
     out = []
     for r in RESULTS_ROOTS:
-        out += walk_results_root(mapper, r["path"], r.get("label") or os.path.basename(r["path"]), r.get("subdirs", {}))
+        out += walk_results_root(mapper, r["path"], r.get("label") or os.path.basename(r["path"].rstrip("/")),
+                                 r.get("subdirs") or {})
     return out
 
-def walk_results_root(mapper, WS, label, subdirs):
+def walk_results_root(mapper, ws, label, subdirs):
     out = []
-    if not os.path.isdir(WS): return out
-    for fn in sorted(os.listdir(WS)):
-        fp = os.path.join(WS, fn)
-        if fn.endswith((".md", ".html")):
-            out.append(E(classify(fp, "doc"), title_of(fp), tilde(fp), born(fp), mapper.guess(fn) or label, "workspace"))
+    if not os.path.isdir(ws): return out
+    for fn in listdir(ws):
+        fp = os.path.join(ws, fn)
+        if fn.endswith((".md", ".html")) and born(fp) and in_window(born(fp)):
+            out.append(E(classify(fp, "doc"), title_of(fp), tilde(fp), born(fp), mapper.guess(fn, fp) or label, "workspace"))
     for sub, kind in subdirs.items():
-        base = os.path.join(WS, sub)
+        base = os.path.join(ws, sub)
         if not os.path.isdir(base): continue
-        for name in sorted(os.listdir(base)):
+        for name in listdir(base):
             d = os.path.join(base, name)
+            if not born(d) or not in_window(born(d)): continue
             proj = mapper.guess(name) or label
             if os.path.isfile(d):
                 if d.endswith((".md", ".html")):
-                    out.append(E(kind, title_of(d), tilde(d), born(d), mapper.guess(name + " " + title_of(d)) or proj, "workspace"))
+                    out.append(E(kind, title_of(d), tilde(d), born(d), mapper.guess(name + " " + title_of(d), d) or proj, "workspace"))
                 continue
             files = []
             for cur, dirs, fs in os.walk(d):
                 if cur[len(d):].count(os.sep) >= 2: dirs[:] = []
                 dirs[:] = [x for x in dirs if x not in SKIP_DIRS]
                 files += [os.path.join(cur, f) for f in fs if f.endswith((".md", ".html")) and not f.startswith(".")
-                          and not f.endswith(".src.html")]
+                          and not f.endswith(".src.html") and in_window(born(os.path.join(cur, f)))]
             runs = sorted({os.path.relpath(os.path.dirname(f), d).split(os.sep)[0] for f in files if "run-" in f})
             note = f"; runs: {', '.join(runs[-4:])}" if runs else ""
             out.append(E("folder", f"{sub}/{name}{note}", tilde(d) + "/", born(d), proj, "workspace", {"kind": kind}))
             reports = [f for f in files if os.path.basename(f) in ("report.html", "REPORT.md", "SUMMARY.md")]
-            keep = [f for f in files if f not in reports and (kind != "test-results")]
-            for f in sorted(reports, key=os.path.getmtime)[-1:] + sorted(keep, key=os.path.getmtime)[-4:]:
+            keep = [f for f in files if f not in reports and kind != "test-results"]
+            for f in sorted(reports, key=mtime)[-1:] + sorted(keep, key=mtime)[-4:]:
                 out.append(E(kind, title_of(f), tilde(f), born(f), proj, "workspace"))
     return out
+
+SOURCE_TYPES = {"confluence": "confluence", "jira": "jira", "drive": "drive-doc", "reviews": "review"}
 
 def walk_sources(root, mapper):
     out, prs = [], {}
     sdir = os.path.join(root, "sources")
-    for sub in sorted(os.listdir(sdir)):
-        if sub == "docs": continue
+    for sub in listdir(sdir):
+        if sub == "docs" or not os.path.isdir(os.path.join(sdir, sub)): continue
         for fp in sorted(glob.glob(os.path.join(sdir, sub, "**", "*.md"), recursive=True)):
             head = read_head(fp, 3000)
             fm = head.split("\n---", 1)[0] if head.startswith("---") else ""
-            url = (re.search(r"^url:\s*(\S+)", fm, re.M) or [None, None])[1]
-            rec = (re.search(r"^recording:\s*(\S+)", fm, re.M) or [None, None])[1]
-            date = (re.search(r"(\d{4}-\d{2}-\d{2})", os.path.basename(fp)) or [None, born(fp)])[1]
-            norm = os.path.normpath(fp)
-            proj = mapper.src_map.get(norm) or mapper.guess(os.path.basename(fp) + " " + fm[:600])
+            m = re.search(r"^url:\s*(\S+)", fm, re.M)
+            url = m.group(1) if m else None
+            m = re.search(r"^recording:\s*(\S+)", fm, re.M)
+            rec = m.group(1) if m else None
+            m = re.search(r"(\d{4}-\d{2}-\d{2})", os.path.basename(fp))
+            date = m.group(1) if m else born(fp)
+            if not in_window(date): continue
+            proj = mapper.guess(os.path.basename(fp) + " " + fm[:600], fp)
             where = os.path.relpath(fp, root) + (f" · {url}" if url else "")
             t = title_of(fp)
             if rec:
                 out.append(E("video", f"Recording: {t}", rec, date, proj, "sources"))
-            if sub in ("meetings", "articles"):
-                continue
             if sub == "prs":
-                prs.setdefault(proj or "unsorted", []).append(E("pr", t, where, date, proj, "sources"))
-                continue
-            typ = {"confluence": "confluence", "meetings": "meeting", "articles": "article",
-                   "jira": "jira", "drive": "drive-doc", "reviews": "review"}.get(sub, sub)
-            out.append(E(typ, t, where, date, proj, "sources"))
-    for proj, items in prs.items():
-        items.sort(key=lambda e: e["date"], reverse=True)
-        for e in items[:PR_CAP]:
-            out.append(e)
+                prs.setdefault(proj, []).append(E("pr", t, where, date, proj, "sources"))
+            elif sub in SOURCE_TYPES:
+                out.append(E(SOURCE_TYPES[sub], t, where, date, proj, "sources"))
+    for proj, items in sorted(prs.items(), key=lambda kv: kv[0] or ""):
+        items.sort(key=lambda e: (e["date"], e["where"]), reverse=True)
+        out += items[:PR_CAP]
         if len(items) > PR_CAP:
             out.append(E("pr", f"{len(items) - PR_CAP} older PR snapshots", "sources/prs/ (grep the ticket key)",
-                         items[PR_CAP]["date"], proj if proj != "unsorted" else None, "sources", {"more": True}))
+                         items[PR_CAP]["date"], proj, "sources", {"more": True}))
     return out
 
 LINK = re.compile(r"\[([^\]]{3,160})\]\((https?://[^)\s]+)\)")
@@ -321,6 +404,8 @@ LINK_TYPES = [(r"atlassian\.net/wiki", "confluence"), (r"docs\.google\.com/docum
               (r"claude\.ai/(code/)?artifact", "artifact"), (r"figma\.com", "figma"), (r"github\.com/.+/pull/\d+", "pr")]
 
 def project_links(projects):
+    if AS_OF:
+        return []
     out, seen = [], set()
     for slug, p in sorted(projects.items()):
         prs = []
@@ -328,14 +413,65 @@ def project_links(projects):
             typ = next((t for rx, t in LINK_TYPES if re.search(rx, url)), None)
             if not typ or (slug, url) in seen: continue
             seen.add((slug, url))
-            e = E(typ, text.strip("`* "), url, "", slug, f"wiki/projects/{slug}.md")
+            e = E(typ, text.strip("`* "), url, "", slug, f"wiki/projects/{slug}.md", {"key": url})
             (prs if typ == "pr" else out).append(e)
         out += prs[-PR_CAP:]
     return out
 
+# ---------------------------------------------------------------- session filter
+
+try:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from capture_sessions import sensitive_match as _sensitive_match, SKIP_SKILLS as _SKIP_SKILLS, \
+        human_prompt as _human_prompt, skill_of as _skill_of
+    FILTER = "capture_sessions"
+except Exception:
+    _SENSITIVE = re.compile(
+        r"perf(ormance)?[- ](review|cycle|rating|calibration)|self[- ](assessment|evaluation)|review cycle"
+        r"|promotion|promo (packet|case|doc)|brag doc|\b360\b|peer feedback|feedback (for|about)|career"
+        r"|compensation|salary|\bPIP\b|layoff|my manager|skip[- ]level|relationship with|office politics"
+        r"|personality|wiki/people/", re.I)
+    _SKIP_SKILLS = {"slacker", "comms-coach", "standup", "morning-debrief"}
+    def _sensitive_match(t): return _SENSITIVE.search(t)
+    def _human_prompt(t):
+        t = re.sub(r"<(system-reminder|command-message)>.*?</\1>", "", t, flags=re.S).strip()
+        m = re.match(r"<command-name>/?([\w:-]+)</command-name>", t)
+        return ("skill" if m or t.startswith("Base directory for this skill:") else "human"), t
+    def _skill_of(t):
+        m = re.search(r"skills/([\w-]+)", t[:300]) or re.search(r"<command-name>/?([\w:-]+)</command-name>", t)
+        return m.group(1).split(":")[-1] if m else None
+    FILTER = "builtin"
+
+def session_is_sensitive(path):
+    """True when the session's user prompts match the filter. Reads only user turns."""
+    try:
+        p1 = subprocess.Popen(["grep", "-F", '"type":"user"', path], stdout=subprocess.PIPE)
+        p2 = subprocess.Popen(["grep", "-F", "-v", '"tool_use_id"'], stdin=p1.stdout, stdout=subprocess.PIPE)
+        p1.stdout.close()
+        out, _ = p2.communicate(timeout=60)
+        p1.wait(timeout=5)
+    except (OSError, subprocess.TimeoutExpired):
+        return True
+    first_skill = None
+    for line in out.decode("utf-8", "replace").splitlines():
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if e.get("isMeta"): continue
+        c = (e.get("message") or {}).get("content")
+        texts = [c] if isinstance(c, str) else [b.get("text", "") for b in (c or []) if isinstance(b, dict) and b.get("type") == "text"]
+        for t in texts:
+            kind, body = _human_prompt(t)
+            if kind == "skill" and first_skill is None:
+                first_skill = _skill_of(body)
+            if kind in ("human", "skill", "session") and _sensitive_match((body if kind != "skill" else body[-1500:])[:4000]):
+                return True
+    return first_skill in _SKIP_SKILLS
+
 # ---------------------------------------------------------------- artifacts
 
-STATE_VERSION = 2
+STATE_VERSION = 3
 GENERIC = {"index", "deck", "status", "page", "main", "report", "draft", "app", "out", "view", "readme"}
 ART_URL = re.compile(r"https://claude\.ai/(?:code/)?artifact/[A-Za-z0-9-]{10,}")
 
@@ -353,51 +489,53 @@ def parse_artifact_list(text):
 class OutOfTime(Exception):
     pass
 
+class ScanError(Exception):
+    pass
+
 def scan_transcript(path, deadline=None):
     """Artifact publishes, list results and Claude Docs creates in one transcript.
-    Raises OutOfTime when the deadline passes; the file is retried next run."""
+    OutOfTime: deadline passed. ScanError: grep failed. Either way the file is retried next run."""
     timeout = max(1.0, deadline - time.time()) if deadline else 120
     try:
         res = subprocess.run(["grep", "-F", "-e", "claude.ai/", "-e", '"name":"Artifact"', "-e", "__batch", path],
                              capture_output=True, text=True, errors="replace", timeout=timeout)
     except subprocess.TimeoutExpired:
         raise OutOfTime
-    except OSError:
-        return []
+    except OSError as ex:
+        raise ScanError(str(ex))
+    if res.returncode > 1:
+        raise ScanError(res.stderr.strip()[:200])
     pending, recs = {}, []
     for line in res.stdout.splitlines():
         if deadline and time.time() > deadline:
             raise OutOfTime
-        if len(line) > 2_000_000 and '"name":"Artifact"' not in line and "__batch" not in line and "tool_use_id" not in line[:2000]:
-            continue
         try:
             e = json.loads(line)
         except ValueError:
             continue
         ts = (e.get("timestamp") or "")[:10]
-        cwd = e.get("cwd") or ""
-        for b in (e.get("message") or {}).get("content") or []:
+        content = (e.get("message") or {}).get("content")
+        for b in content if isinstance(content, list) else []:
             if not isinstance(b, dict): continue
             if b.get("type") == "tool_use":
                 name, inp = b.get("name", ""), b.get("input") or {}
                 if name.endswith("Artifact") and inp.get("action") == "list" and inp.get("scope", "mine") in ("mine", "all"):
-                    pending[b["id"]] = {"kind": "list"}
+                    pending[b.get("id")] = {"kind": "list"}
                 elif name.endswith("Artifact") and inp.get("action", "publish") == "publish" and not inp.get("asset"):
-                    pending[b["id"]] = {"title": inp.get("title"), "file": inp.get("file_path"), "kind": "artifact"}
+                    pending[b.get("id")] = {"title": inp.get("title"), "file": inp.get("file_path"), "kind": "artifact"}
                 elif name.endswith("__batch") and isinstance(inp.get("container"), dict) and (inp["container"].get("create") or {}).get("name"):
-                    pending[b["id"]] = {"title": inp["container"]["create"]["name"], "file": None, "kind": "claude-doc"}
+                    pending[b.get("id")] = {"title": inp["container"]["create"]["name"], "file": None, "kind": "claude-doc"}
             elif b.get("type") == "tool_result" and b.get("tool_use_id") in pending:
                 c = b.get("content")
                 t = c if isinstance(c, str) else " ".join(x.get("text", "") for x in (c or []) if isinstance(x, dict))
-                if pending[b["tool_use_id"]]["kind"] == "list":
-                    pending.pop(b["tool_use_id"])
+                p = pending.pop(b["tool_use_id"])
+                if p["kind"] == "list":
                     for url, v in parse_artifact_list(t).items():
                         recs.append({"url": url, "title": v["title"], "ts": ts, "kind": "listed",
-                                     "list_kind": v["kind"], "updated": v["updated"], "cwd": cwd, "file": ""})
+                                     "list_kind": v["kind"], "updated": v["updated"], "file": ""})
                     continue
                 m = ART_URL.search(t)
                 if not m or "refused" in t[:200].lower(): continue
-                p = pending.pop(b["tool_use_id"])
                 title = p["title"]
                 if not title and p["file"]:
                     stem = os.path.splitext(os.path.basename(p["file"]))[0]
@@ -408,212 +546,251 @@ def scan_transcript(path, deadline=None):
                     else:
                         title = stem
                 recs.append({"url": m.group(0), "title": title or "", "ts": ts, "kind": p["kind"],
-                             "cwd": cwd, "file": p["file"] or ""})
+                             "file": p["file"] or ""})
     return recs
 
-def save_state(state_p, state):
-    tmp = state_p + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(state, f)
-    os.replace(tmp, state_p)
+def transcript_files():
+    """(path, parent) for top-level transcripts and subagent transcripts (parent = owning session)."""
+    out = [(fp, fp) for fp in glob.glob(os.path.join(TRANSCRIPTS, "*", "*.jsonl"))]
+    for fp in glob.glob(os.path.join(TRANSCRIPTS, "*", "*", "subagents", "*.jsonl")):
+        out.append((fp, os.path.dirname(os.path.dirname(fp)) + ".jsonl"))
+    return out
 
 def transcript_artifacts(budget_s=40.0):
     """Parse new or grown transcripts, newest first, until budget_s runs out
-    (0 = no limit, None = read the cache only). Leftovers wait for the next run."""
-    os.makedirs(CACHE, exist_ok=True)
+    (0 = no limit, None = read the cache only). Leftovers wait for the next run.
+    Returns (mined by url, list sightings by url, parsed, pending, seconds)."""
     state_p = os.path.join(CACHE, "transcripts.json")
-    try:
-        state = json.load(open(state_p))
-    except (OSError, ValueError):
-        state = {}
+    state = {}
+    if os.path.isfile(state_p):
+        try:
+            state = json.load(open(state_p, encoding="utf-8"))
+        except (OSError, ValueError) as ex:
+            warn(f"transcript cache unreadable ({ex}); rebuilding it")
     if state.get("__version__") != STATE_VERSION:
         state = {"__version__": STATE_VERSION}
     todo = []
-    for fp in glob.glob(os.path.join(TRANSCRIPTS, "*", "*.jsonl")):
-        st = os.stat(fp)
+    for fp, parent in transcript_files():
+        st = stat(fp)
+        if not st: continue
         sig = f"{st.st_size}:{int(st.st_mtime)}"
-        if state.get(fp, {}).get("sig") != sig:
-            todo.append((st.st_mtime, fp, sig))
+        if (state.get(fp) or {}).get("sig") != sig:
+            todo.append((st.st_mtime, fp, parent, sig))
     todo.sort(reverse=True)
     if budget_s is None:
         todo = []
-    t0, done = time.time(), 0
+    t0, done, failed = time.time(), 0, 0
     deadline = t0 + budget_s if budget_s else None
-    for _, fp, sig in todo:
+    sens_cache = {}
+    for _, fp, parent, sig in todo:
         try:
-            state[fp] = {"sig": sig, "recs": scan_transcript(fp, deadline)}
+            recs = scan_transcript(fp, deadline)
+            if recs:
+                if parent not in sens_cache:
+                    sens_cache[parent] = session_is_sensitive(parent) if os.path.isfile(parent) else True
+                if sens_cache[parent]:
+                    recs = []
+            state[fp] = {"sig": sig, "recs": recs}
         except OutOfTime:
             break
+        except ScanError as ex:
+            failed += 1
+            if failed <= 3: warn(f"scan failed, retried next run: {fp}: {ex}")
+            continue
         done += 1
         if done % 200 == 0:
             save_state(state_p, state)
     save_state(state_p, state)
-    pending = len(todo) - done
-    by_url = {}
-    listed = {}
+    by_url, listed = {}, {}
     for fp, s in state.items():
-        if fp == "__version__": continue
+        if fp == "__version__" or not isinstance(s, dict): continue
         for r in s.get("recs", []):
-            if r["kind"] == "listed":
+            ts = r.get("ts") or ""
+            if r.get("kind") == "listed":
                 cur = listed.get(r["url"])
-                first = min(d for d in (r["ts"], (cur or {}).get("first")) if d) if (r["ts"] or cur) else ""
-                if not cur or r["ts"] >= cur["ts"]:
-                    listed[r["url"]] = dict(r, first=first)
-                else:
-                    cur["first"] = first
+                if not cur:
+                    listed[r["url"]] = dict(r, first=ts, last=ts)
+                    continue
+                if ts and (not cur["first"] or ts < cur["first"]): cur["first"] = ts
+                if ts >= cur["last"]: cur.update({k: r[k] for k in ("title", "list_kind", "updated")}, last=ts)
                 continue
             cur = by_url.get(r["url"])
             if not cur:
-                by_url[r["url"]] = dict(r, first=r["ts"], last=r["ts"])
-            else:
-                cur["first"] = min(d for d in (cur["first"], r["ts"]) if d) if (cur["first"] or r["ts"]) else ""
-                if r["ts"] >= cur["last"]:
-                    cur["last"] = r["ts"]
-                    if r["title"]: cur["title"] = r["title"]
-    return by_url, listed, (done, pending), time.time() - t0
+                by_url[r["url"]] = dict(r, first=ts, last=ts)
+                continue
+            if ts and (not cur["first"] or ts < cur["first"]): cur["first"] = ts
+            if ts >= cur["last"]:
+                cur["last"] = ts
+                if r.get("title"): cur["title"] = r["title"]
+    return by_url, listed, done, len(todo) - done, time.time() - t0
 
-def artifact_entries(mapper, listing, mined):
+def save_state(state_p, state):
+    try:
+        write_atomic(state_p, json.dumps(state))
+    except OSError as ex:
+        warn(f"transcript cache not saved: {ex}")
+
+def artifact_entries(mapper, cached_list, list_date, sightings, mined):
+    """cached_list: the last full Artifact list (may be empty). A URL is `unlisted` only
+    when that list exists and was taken after the URL was last seen elsewhere."""
     out = []
-    listed_titles = {v["title"].lower() for v in listing.values()}
-    urls = set(listing) | {u for u, m in mined.items() if (m.get("title") or "").lower() not in listed_titles}
-    for url in sorted(urls):
-        L, M = listing.get(url), mined.get(url)
+    for url in sorted(set(cached_list) | set(sightings) | set(mined)):
+        L, S, M = cached_list.get(url), sightings.get(url), mined.get(url)
+        info = L or S or {}
         mt = (M or {}).get("title") or ""
         if M and mt.lower() in GENERIC and M.get("file"):
             mt = os.path.basename(os.path.dirname(M["file"])) + "/" + mt
-        title = (L or {}).get("title") or mt or url.rsplit("/", 1)[-1]
-        kind = (L or {}).get("kind", "")
+        title = info.get("title") or mt or url.rsplit("/", 1)[-1]
+        kind = info.get("kind") or info.get("list_kind") or ""
         typ = "claude-doc" if ("Docs" in kind or (M or {}).get("kind") == "claude-doc") else \
               "claude-design" if "Design" in kind else "artifact"
-        firsts = [d for d in ((M or {}).get("first"), (L or {}).get("first")) if d]
-        date = min(firsts) if firsts else (L or {}).get("updated") or ""
-        upd = max((L or {}).get("updated", ""), (M or {}).get("last", ""))
+        firsts = [d for d in ((M or {}).get("first"), (S or {}).get("first")) if d]
+        date = min(firsts) if firsts else (L or {}).get("updated") or (list_date if L else "")
+        if not in_window(date): continue
+        last_seen = max((M or {}).get("last") or "", (S or {}).get("last") or "")
+        upd = max(info.get("updated") or "", (M or {}).get("last") or "")
         note = []
-        if L and L.get("shared"): note.append("shared with you")
-        if (M and not L) or (L and L.get("stale")): note.append("unlisted")
+        if info.get("shared") or kind.startswith("shared"): note.append("shared with you")
+        if cached_list and not L and AS_OF is None and list_date and last_seen and list_date > last_seen:
+            note.append("unlisted")
         if upd and upd != date: note.append(f"updated {upd}")
         proj = mapper.guess(title + " " + (M or {}).get("file", ""))
-        out.append(E(typ, title, url + (f" ({'; '.join(note)})" if note else ""), date, proj, "artifact",
-                     {"url": url, "listed": bool(L)}))
+        out.append(E(typ, title, url + (f" ({'; '.join(note)})" if note else ""), date, proj, "artifact", {"key": url}))
     return out
 
 # ---------------------------------------------------------------- render
 
 TYPE_ORDER = ["spec", "tdd", "prd", "design", "plan", "claude-doc", "artifact", "claude-design", "test-strategy",
               "test-results", "benchmark", "video", "demo-script", "review", "handoff", "confluence", "google-doc",
-              "google-sheet", "drive-file", "drive-doc", "figma", "meeting", "jira", "article", "pr", "doc", "folder"]
+              "google-sheet", "drive-file", "drive-doc", "figma", "jira", "pr", "doc", "folder"]
+
+def clean(s):
+    return re.sub(r"\s+", " ", str(s)).replace(" — ", " - ").replace("—", "-").replace("·", "-").replace("|", "/").strip()
 
 def render(entries, meta):
     groups = {}
     for e in entries:
-        groups.setdefault(e["project"] or "unsorted", []).append(e)
-    proj_names = sorted(g for g in groups if g in meta["slugs"])
-    order = proj_names + sorted(g for g in groups if g not in meta["slugs"] and g != "unsorted") + \
-        [g for g in ("unsorted",) if g in groups]
+        groups.setdefault(e["project"] or UNASSIGNED, []).append(e)
+    slugs = meta["slugs"]
+    order = sorted(g for g in groups if g in slugs) + \
+        sorted(g for g in groups if g not in slugs and g != UNASSIGNED) + \
+        ([UNASSIGNED] if UNASSIGNED in groups else [])
     counts = {}
     for e in entries:
         counts[e["type"]] = counts.get(e["type"], 0) + 1
-    lines = ["---", "slug: locators", "type: generated", f"generated: {meta['generated']}",
-             f"entries: {len(entries)}", f"artifact_list_as_of: {meta['list_as_of'] or 'missing'}",
-             "generator: scripts/build_locators.py", "---", "",
+    fm = ["---", "slug: locators", "type: generated", f"generated: {meta['generated']}",
+          f"entries: {len(entries)}", "generator: scripts/build_locators.py"]
+    if meta["pending"]:
+        fm.append(f"transcripts_pending: {meta['pending']}")
+    lines = fm + ["---", "",
              "# Locators", "",
              "> Generated registry of where things live: specs, TDDs, design docs, claude.ai artifacts and Docs, demo "
              "recordings, benchmark reports, test strategies and runs, PR snapshots. Grouped by project. Rebuilt nightly.", "",
-             "Do not edit by hand. Rebuild with `python3 scripts/build_locators.py`.", "",
-             "Search it before searching the disk: `grep -i '<word>' locators.md`. Each line is "
+             "Do not edit by hand. Rebuild with `python3 scripts/build_locators.py` from the wiki root.", "",
+             "Search it before searching the disk: `grep -i '<word>' wiki/locators.md` from the wiki root. Each line is "
              "`type · title — where · date`. `where` is a path (`~` = home), a URL, or both.", "",
-             "`unlisted` marks a claude.ai URL seen in a session transcript but missing from the current artifact "
-             "list: it is in another org, renamed, or deleted.", "",
+             "`unlisted` marks a claude.ai URL missing from the last full artifact list: it is in another org, "
+             "renamed, or deleted.", "",
              "Not covered: code in the repos, Slack threads and files, session transcripts as a whole, Confluence "
              "and Drive pages no wiki page links, and claude.ai artifacts from another org that were never opened "
-             "on this machine.", "",
-             "Counts: " + ", ".join(f"{t} {counts[t]}" for t in TYPE_ORDER if t in counts) + ".", ""]
+             "on this machine."]
+    if meta["pending"]:
+        lines += ["", f"{meta['pending']} session transcripts are not parsed yet, so some claude.ai artifacts may be "
+                  "missing. Later runs pick them up."]
+    if not meta["has_list"]:
+        lines += ["", "No cached claude.ai artifact list: artifacts come from session transcripts only."]
+    lines += ["", "Counts: " + ", ".join(f"{t} {counts[t]}" for t in TYPE_ORDER if t in counts) + ".", ""]
     for g in order:
         items = groups[g]
-        label = f"[[{g}]]" if g in meta["slugs"] else g
+        label = f"[[{g}]]" if g in slugs else ("Unassigned" if g == UNASSIGNED else g)
         lines += [f"## {label}", ""]
         items.sort(key=lambda e: (TYPE_ORDER.index(e["type"]) if e["type"] in TYPE_ORDER else 99,
-                                  bool(e.get("more")), "".join(chr(0x10FFFF - ord(c)) for c in (e["date"] or "0"))))
+                                  bool(e.get("more")), "".join(chr(0x10FFFF - ord(c)) for c in (e["date"] or "0")),
+                                  e["where"]))
         for e in items:
-            t = e["title"].replace("|", "/").replace("\n", " ")
-            lines.append(f"- {e['type']} · {t} — {e['where']}" + (f" · {e['date']}" if e["date"] else ""))
+            lines.append(f"- {e['type']} · {clean(e['title'])} — {e['where']}" + (f" · {e['date']}" if e["date"] else ""))
         lines.append("")
     return "\n".join(lines)
 
 # ---------------------------------------------------------------- main
 
-def build(root, as_of=None, budget_s=40.0, quiet=False):
+def build(root, as_of=None, budget_s=40.0):
+    global AS_OF
+    AS_OF = as_of
     configure(root)
     projects = load_projects(root)
     mapper = Mapper(projects)
     list_p = os.path.join(CACHE, "artifacts-list.txt")
-    listing, list_as_of = {}, ""
+    cached_list, list_date = {}, ""
     if os.path.isfile(list_p):
-        listing = parse_artifact_list(open(list_p, encoding="utf-8").read())
-        list_as_of = iso(os.stat(list_p).st_mtime)
-    try:
-        mined, seen_lists, (n_new, n_left), secs = transcript_artifacts(None if as_of else budget_s)
-    except OSError as ex:
-        print(f"warning: transcript scan skipped: {ex}", file=sys.stderr)
-        mined, seen_lists, n_new, n_left, secs = {}, {}, 0, 0, 0.0
-    for url, r in seen_lists.items():
-        cur = listing.get(url)
-        if not cur:
-            listing[url] = {"title": r["title"], "kind": r["list_kind"], "updated": r["updated"],
-                            "shared": r["list_kind"].startswith("shared"), "first": r["first"], "stale": True}
-        elif r["first"]:
-            cur["first"] = r["first"]
+        cached_list = parse_artifact_list(read_head(list_p, 10**7))
+        list_date = iso(mtime(list_p))
+    mined, sightings, n_new, n_left, secs = transcript_artifacts(None if as_of else budget_s)
     entries = walk_docs(mapper) + walk_videos(mapper) + walk_workspace(mapper) + walk_sources(root, mapper) + \
-        project_links(projects) + artifact_entries(mapper, listing, mined)
+        project_links(projects) + artifact_entries(mapper, cached_list, list_date, sightings, mined)
     seen, uniq = set(), []
     for e in entries:
-        k = (e["type"], e["where"].split(" ")[0], e["title"])
+        k = (e["type"], e.get("key") or e["where"])
         if k in seen: continue
         seen.add(k); uniq.append(e)
-    if as_of:
-        uniq = [e for e in uniq if not e["date"] or e["date"] <= as_of]
-    if not quiet:
-        print(f"entries={len(uniq)} transcripts_parsed={n_new} left_for_next_run={n_left} ({secs:.1f}s) artifacts_listed={len(listing)} "
-              f"artifacts_mined={len(mined)}", file=sys.stderr)
-    return uniq, {"slugs": set(projects), "list_as_of": list_as_of}
+    print(f"entries={len(uniq)} transcripts_parsed={n_new} transcripts_pending={n_left} ({secs:.1f}s) "
+          f"artifacts_listed={len(cached_list)} artifacts_mined={len(mined)} filter={FILTER}", file=sys.stderr)
+    return uniq, {"slugs": set(projects), "pending": n_left, "has_list": bool(cached_list)}
+
+def lock():
+    os.makedirs(CACHE, exist_ok=True)
+    fh = open(os.path.join(CACHE, ".lock"), "w")
+    deadline = time.time() + 120
+    while True:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fh
+        except BlockingIOError:
+            if time.time() > deadline:
+                print("another build_locators run holds the lock; skipped", file=sys.stderr)
+                sys.exit(3)
+            time.sleep(1)
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--wiki-root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    ap.add_argument("--as-of", help="keep entries dated on or before YYYY-MM-DD (backtests)")
+    ap.add_argument("--as-of", help="keep only entries dated on or before YYYY-MM-DD (backtests); writes no page")
     ap.add_argument("--json", help="also write entries as JSON to this path")
     ap.add_argument("--artifacts-list", help="text of an Artifact list call; replaces the cached list")
     ap.add_argument("--transcript-budget", type=float, default=40.0,
                     help="seconds to spend parsing new transcripts (0 = no limit); the rest wait for the next run")
     ap.add_argument("--dry-run", action="store_true", help="print the page instead of writing it")
     a = ap.parse_args()
-    if a.artifacts_list:
-        os.makedirs(CACHE, exist_ok=True)
-        text = open(a.artifacts_list, encoding="utf-8").read()
-        if not parse_artifact_list(text):
-            sys.exit("no artifact lines found in --artifacts-list; cache left as is")
-        with open(os.path.join(CACHE, "artifacts-list.txt"), "w", encoding="utf-8") as f:
-            f.write(text)
-    entries, meta = build(a.wiki_root, a.as_of, a.transcript_budget)
-    if a.json:
-        json.dump(entries, open(a.json, "w"), indent=1)
-    if a.as_of:
-        return
-    out_p = os.path.join(a.wiki_root, "wiki", "locators.md")
-    meta["generated"] = datetime.now().strftime("%Y-%m-%dT%H:%M")
-    page = render(entries, meta)
-    if a.dry_run:
-        print(page); return
-    body = lambda s: re.sub(r"^generated: .*$", "", s, count=1, flags=re.M)
-    old = read_head(out_p, 10**8) if os.path.isfile(out_p) else ""
-    if body(old) != body(page):
-        tmp = out_p + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write(page)
-        os.replace(tmp, out_p)
-        print(f"wrote {out_p} ({len(page)//1024} KB)", file=sys.stderr)
-    else:
-        print("unchanged", file=sys.stderr)
+    held = lock()
+    try:
+        if a.artifacts_list:
+            text = read_head(a.artifacts_list, 10**7)
+            if parse_artifact_list(text):
+                write_atomic(os.path.join(CACHE, "artifacts-list.txt"), text)
+            else:
+                warn("no artifact lines in --artifacts-list; kept the cached list")
+        entries, meta = build(a.wiki_root, a.as_of, a.transcript_budget)
+        if a.json:
+            write_atomic(os.path.abspath(a.json), json.dumps(entries, indent=1))
+        if a.as_of:
+            return
+        out_p = os.path.join(a.wiki_root, "wiki", "locators.md")
+        meta["generated"] = datetime.now().strftime("%Y-%m-%dT%H:%M")
+        page = render(entries, meta)
+        if a.dry_run:
+            print(page); return
+        body = lambda s: re.sub(r"^generated: .*$", "", s, count=1, flags=re.M)
+        old = read_head(out_p, 10**8) if os.path.isfile(out_p) else ""
+        if body(old) != body(page):
+            write_atomic(out_p, page)
+            print(f"locators: {len(entries)} entries, written ({len(page)//1024} KB)")
+        else:
+            print(f"locators: {len(entries)} entries, unchanged")
+    except Exception as ex:
+        print(f"build_locators failed, page left as it was: {type(ex).__name__}: {ex}", file=sys.stderr)
+        sys.exit(1)
+    finally:
+        held.close()
 
 if __name__ == "__main__":
     main()
