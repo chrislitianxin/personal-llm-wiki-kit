@@ -46,7 +46,8 @@ description: |
 ```
 $SKILL_DIR  = ~/.claude/skills/wiki-bootstrap
 $TARGET     = the wiki root being built — ASK the user if not provided
-$REFERENCE  = <WIKI_ROOT>   (default template donor; optional)
+$REFERENCE  = unset by default. Optional: another wiki to copy structure from.
+              Never the wiki being built. Leave it unset unless the user names one.
 ```
 
 Expand these to absolute paths when calling tools (Read/Write/Bash need absolute paths).
@@ -95,11 +96,12 @@ creates new pages and fills genuinely-empty sections. Enforced at two layers:
 
 Read the `mode` from scaffold's output and pass it through to `workflow.js` (step 7) so it
 enforces the additive constraints. The only hard refusal is `--target` == `--reference` (the
-donor is read-only) — so always pass `--reference "$REFERENCE"`.
+donor is read-only). Pass `--reference "$REFERENCE"` only when `$REFERENCE` is set and differs
+from `$TARGET`; otherwise omit the flag, and pass `null` as `reference` to `workflow.js`.
 
 ### Confirm before additively writing into a wiki you didn't create
-If scaffold reports `mode: additive` with `managed: false` (a foreign / hand-curated wiki such
-as `<WIKI_ROOT>`), STOP and confirm with the user before the fan-out
+If scaffold reports `mode: additive` with `managed: false` (a foreign or hand-curated wiki,
+whose `CLAUDE.md` lacks the bootstrap marker), STOP and confirm with the user before the fan-out
 runs — show the planned new pages (frontier `missing` + `thin`) and state plainly that nothing
 existing will be modified. That wiki is normally maintained by wiki-ingest + the nightly cron +
 wiki-inbox; only proceed additively when the user wants it.
@@ -127,7 +129,8 @@ wiki-inbox; only proceed additively when the user wants it.
 5. Scaffold (snapshots first if this is a re-run; creates the tree, CLAUDE.md with the real
    config, and the seed files — never clobbering existing pages):
    ```
-   python3 $SKILL_DIR/scripts/scaffold.py --target "$TARGET" --reference "$REFERENCE" --config /tmp/wb-config.json
+   python3 $SKILL_DIR/scripts/scaffold.py --target "$TARGET" --config /tmp/wb-config.json
+   # add --reference "$REFERENCE" only if it is set and is not $TARGET
    ```
    Read the `"mode"` and `"managed"` fields from scaffold's JSON output. If `mode` is `additive`
    and `managed` is `false` (a foreign wiki), pause for the confirmation in the SAFETY section

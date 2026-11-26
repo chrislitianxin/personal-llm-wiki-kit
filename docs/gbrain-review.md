@@ -6,15 +6,14 @@ this kit, and a prioritized list of what's worth grafting on.
 Reviewed at `v0.42.72.1` (commit `2e55450`): ~269k lines of TypeScript, ~1030 test
 files, ~80 `doctor` health checks, 60+ markdown skills, PGLite (default) or
 Postgres + pgvector, an MCP server, and a `gbrain` CLI. It is a *product*; this
-kit is a *schema plus four skills*. That size gap is the frame for everything
-below — most of gbrain is not transferable, but the parts that are cost us tens
-of lines each.
+kit was a *schema plus four skills* at review time. Most of gbrain does not
+transfer to a kit that size. The parts that do cost tens of lines each.
 
 Both systems cite the same origin (Karpathy's LLM wiki). They diverge on one
 axis: gbrain moved the source of truth into a database and generates markdown
 from it; we keep markdown *as* the source of truth and treat search as an
-optional accelerator. That divergence is correct for both — theirs is a 186K-page
-brain, ours is ~50 pages where grep is fine. gbrain's own docs agree: *"At
+optional accelerator. Each choice fits its size: theirs is a 186K-page brain, and
+ours is ~50 pages where grep is fine. gbrain's own docs agree: *"At
 moderate scale, grep works well."*
 
 ---
@@ -73,7 +72,7 @@ directory also has a local README answering both "what goes here" *and* "what
 does NOT go here".
 
 **Why it matters here.** We document five page types but never say how to choose
-between them. The genuinely ambiguous pairs in our schema:
+between them. The ambiguous pairs in our schema are these.
 
 - **concept vs. project** — is anyone building it? → project. Is it a durable
   idea you'd explain to a new hire? → concept.
@@ -88,7 +87,7 @@ between them. The genuinely ambiguous pairs in our schema:
   project, it's a section, not a page.
 
 Without these written down the LLM guesses, and different passes guess
-differently. That is precisely the rot mode gbrain names: *"the same fact lives
+differently. gbrain describes the result: *"the same fact lives
 in three places with three different versions, nobody knows which is current."*
 
 **Cost.** ~40 lines: a `## Filing resolver` section in `templates/CLAUDE.md.tmpl`
@@ -104,7 +103,7 @@ Also worth stating as a hard rule: **read the resolver before creating any page.
 
 ### 3. Move the deterministic lint checks out of prose and into `lint.py`
 
-**The idea.** gbrain's sharpest engineering principle (from
+**The idea.** A core gbrain engineering principle (from
 `docs/ethos/THIN_HARNESS_FAT_SKILLS.md`) is the latent/deterministic split:
 *latent space is where judgment lives; deterministic is where trust lives; the
 worst systems put the wrong work on the wrong side.* Their `doctor` has ~80
@@ -112,7 +111,7 @@ deterministic checks and a composite score; judgment-shaped work stays in
 skills.
 
 **Why it matters here.** Our `CLAUDE.md.tmpl` § Lint currently asks the LLM to
-find, in one breath: contradictions between pages (genuinely latent), *and*
+find, in one pass: contradictions between pages (a judgment call), *and*
 orphan pages, stale `updated:` frontmatter, and missing cross-references (purely
 mechanical). The mechanical ones are instructions the LLM may or may not follow
 on any given run. `scripts/lint.py` already exists and implements none of them.
@@ -133,9 +132,9 @@ links (`src/commands/doctor.ts`), with `fail` = −20 and `warn` = −5 off a
 100 baseline. Ours would drop the embedding term: link density / timeline
 density / orphans / dead links / index coverage.
 
-Then trim § Lint in `CLAUDE.md.tmpl` down to what actually needs judgment —
-contradictions and "concepts mentioned in 3+ pages without their own page" —
-and have it run `lint.py` for the rest.
+Then trim § Lint in `CLAUDE.md.tmpl` down to what needs judgment (contradictions,
+and "concepts mentioned in 3+ pages without their own page"), and have it run
+`lint.py` for the rest.
 
 **Related, and cheap:** gbrain also has a *remediation loop* — `doctor
 --remediate --target-score 90 --max-usd 5` walks a dependency-ordered fix plan,
@@ -147,8 +146,8 @@ emits an ordered, bounded fix plan beats one that emits a list.**
 
 ### 4. Epistemic labeling on people pages
 
-**The idea.** gbrain flags the context sections of person pages — beliefs,
-motivations, communication style, assessment — as *"the highest-value parts of
+**The idea.** gbrain flags the context sections of person pages (beliefs,
+motivations, communication style, assessment) as *"the highest-value parts of
 the system but also the most prone to hallucination."* Their rules:
 
 - Every claim carries a source **type**: `observed` (you saw it), `self-described`
@@ -160,12 +159,12 @@ the system but also the most prone to hallucination."* Their rules:
 - **The user's corrections override everything.**
 
 **Why it matters here.** Our people template has `## Style & tone`,
-`## Relationship`, and `## Politics / nav notes` — the same three
-hallucination-prone sections — with zero sourcing discipline. And our stakes are
-arguably higher: these are real coworkers, hard rule #6 exists because this
-content nearly leaked into a public Slack reply once, and the user makes actual
-decisions off "he's territorial about the gateway." An unsourced claim there is
-worse than no claim.
+`## Relationship`, and `## Politics / nav notes`. These are the same three
+hallucination-prone sections, with no sourcing rule. Our stakes are higher. These
+are real coworkers, hard rule #6 exists because this content nearly leaked into a
+public Slack reply once, and the user makes decisions from notes such as "prefers
+written proposals before a meeting". An unsourced claim there is worse than no
+claim.
 
 **Cost.** A sourcing convention in the person template:
 
@@ -247,9 +246,8 @@ in `lint.py`, and we currently decide it ad hoc.
 allowed to do one-off work. Do it manually the first time on 3 to 10 items. Show
 me the output. If I approve, codify it into a skill file. If it should run
 automatically, put it on a cron. The test: if I have to ask you for something
-twice, you failed."* That is exactly how this kit's four skills came to exist;
-writing it into `ARCHITECTURE.md` makes it the stated growth model rather than
-an accident.
+twice, you failed."* This kit's first four skills came about the same way.
+Write it into `ARCHITECTURE.md` as the growth model.
 
 ---
 
@@ -261,8 +259,8 @@ patterns and verifies a brain-first callout appears *before* the first external
 call — with an explicit `brain_first: exempt` frontmatter opt-out and a typo
 hint. It's a linter for instructions rather than data. We have the identical
 rule in the global `CLAUDE.md` ("<product> work — consult the wiki first") and zero
-enforcement. Clever, but it's a solution scaled to 60+ skills; with four, the
-principle is what matters: **make the discipline checkable, not aspirational.**
+enforcement. Their linter is sized for 60+ skills. With five, adopt the principle
+only: **make the discipline checkable.**
 
 **Enrichment tiers.** Tier 1 (full pipeline) / Tier 2 (web + cross-ref) /
 Tier 3 (source extraction only), escalating on relationship signal. The privacy
@@ -280,7 +278,7 @@ skip anything that doesn't change a decision.
 
 **Access policy as its own file.** Their `ACCESS_POLICY.md` tiers by *audience*
 (Full / Work / Family / None). Ours gates by *page sensitivity × query intent*,
-which is a better fit for a single-user work wiki — but the idea of hoisting the
+which fits a single-user work wiki better. The idea of hoisting the
 policy out of hard rule #6 into a file that gets read before responding in any
 shared context is worth considering. Especially the never-quote-into-a-shared-
 artifact clause, which is currently buried in a sub-bullet.
@@ -322,8 +320,7 @@ field, which is the resolver gbrain describes wanting.
 Assessment / Trajectory / Hobby Horses / Network. That's a VC's briefing sheet
 on founders. For a coworker wiki under sensitivity gating, depth is *liability*
 — the more inferred psychology on the page, the worse a leak is. Our narrower
-set is a deliberate choice. Take the epistemic labeling (Tier 1 #4), not the
-sections.
+set is intended. Take the epistemic labeling (Tier 1 #4), not the sections.
 
 ---
 
@@ -367,7 +364,7 @@ scratch. Different goal, and the reason most of gbrain doesn't apply.
 
 ## Sources
 
-Read at `v0.42.72.1`. Everything cited above was verified in the repo:
+Read at `v0.42.72.1`. Files cited above:
 
 - `docs/GBRAIN_RECOMMENDED_SCHEMA.md` — MECE directories, compiled truth +
   timeline, enrichment pipeline, entry criteria, the resolver, lint checklist

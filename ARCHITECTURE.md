@@ -132,12 +132,17 @@ characters. Repo pages split "Recent activity" the same way.
 ## Run health (nightly)
 
 The nightly has three ways to lose work silently, and guards for each:
-- **A skipped night.** The window starts at the last logged run (read from 90 days of
-  `log.md`), not now − 24h. If no run is found, the window is a 30-day floor and the
-  inbox says coverage before it is unverified.
-- **A crashed run.** The log entry is written even on a partial run, marked `PARTIAL`.
-  The inbox reports expected vs logged runs, and treats a run whose `lastRunAt`
-  advanced without a log entry as a crash, not a missed dispatch.
+- **A skipped night or pass.** Each windowed pass (Slack, PRs, Drive) starts at the last
+  run that completed it, read from 90 days of `log.md`, not at now − 24h. A run that
+  skips a pass (MCP down, placeholder config, out of time) lists it in a
+  `PARTIAL: skipped …` header, so that pass's window does not move. A pass with no
+  completed run in 90 days uses a 30-day floor, and the inbox says coverage before it
+  is unverified.
+- **A crashed run.** The log entry is written even on a partial run. The inbox reports
+  expected, complete, partial and missing runs, and treats a run whose `lastRunAt`
+  advanced without a log entry as a crash, not a missed dispatch. A meeting snapshot
+  written just before a crash is picked up by the next run, which finishes the
+  analysis from the snapshot.
 - **A wide catch-up window.** Every cap and deferral is declared in the inbox, so a
   truncated run does not read as full coverage.
 

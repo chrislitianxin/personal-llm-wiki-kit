@@ -77,7 +77,31 @@ An author-side review of the branch kept 11 findings after validation. Fixed in 
 - `lint.py` rejects an explicit `--wiki-root` without `index.md`, and a blank `history:` no longer captures the next frontmatter key.
 - `SETUP.md` now fills `<WIKI_ROOT>` after copying the skills and copies `lint.py` into the wiki. It and `ARCHITECTURE.md` say 90 days, matching the nightly.
 
-Not fixed: banned-style phrases and a stale "four skills" count in `docs/gbrain-review.md` and `SETUP.md`, which predate this branch; the bootstrap template gap (item 8).
+Not fixed in that commit: writing-rule hits in `docs/gbrain-review.md` (added by the July commit on this branch) and the bootstrap template gap (item 8). The second review below covers the first.
+
+## Second review (PR #9)
+
+A review of the open PR kept 17 findings and routed 1 to another PR. All 17 are fixed. Two were wrong claims in this document (what PR #2 adds, and which files predate the branch), corrected above. The rest:
+
+| Area | Finding | Fix |
+|---|---|---|
+| Nightly | A pass skipped for a missing MCP logged a normal entry, so its window moved past content it never pulled. | Each windowed pass has its own window, from the last entry that completed it. Skipped passes are listed in a `PARTIAL: skipped …` header. |
+| Nightly | No window rule when every entry in 90 days is `PARTIAL`. | A pass with no completed entry in 90 days uses the 30-day floor. |
+| Nightly | The PR-id regex had no `/`, so `owner/repo#N` ids never deduplicated. | Regex accepts `owner/repo`. |
+| Nightly | A Drive snapshot written just before a crash was skipped forever by the `sources/` dedup, so its analysis never ran. | A snapshot whose id is not in the log is analysed from the snapshot. |
+| Nightly | A re-pulled window added duplicate history entries. | Same date + same source updates the entry in place. |
+| Nightly | PASS 4 read stakeholders from a field the template lacked. | `Calendar prep people` added to the template Configuration. |
+| Nightly | Stack-specific keywords in the announcement filter. | Replaced with generic ones (CI, build system, dependency upgrade, infrastructure change). |
+| Install | `scaffold.py` created no `wiki/meta/`, so the SETUP path failed to copy `slack-channels.md`. | `meta` added to the scaffolded folders. |
+| Install | After INSTALL's `sed`, `$REFERENCE` equalled the target, so `scaffold.py` exited 3 in step 5. | `$REFERENCE` is unset by default; `--reference` is passed only when set and different from the target. |
+| `lint.py` | Quoted or `.md`-suffixed `history:` values reported a missing file. | Value is unquoted and normalized to the slug. |
+| `lint.py` | `## Status` headings with trailing text or spaces, a long Recent activity after a short Status, and `##` lines inside code fences were mis-measured. | Every matching section is measured, with fenced code ignored for heading detection; trailing blank lines no longer count. |
+| `lint.py` | `wiki/...` links in `index.md` were never checked. | They are now resolved; missing targets are `broken-link`. |
+| `checkpoint.py` | Index links broke on names with spaces, parens, `]` or `#`. | Labels are escaped and paths URL-quoted; lint decodes them. |
+| `checkpoint.py` | Regenerating the index replaced hand-written glosses. | Existing glosses are kept for pages already listed. |
+| Docs | `docs/gbrain-review.md` and the nightly broke the writing rules (filler words, multi-dash sentences, framing lines, process narration). | Rewritten. |
+
+Routed to PR #5: its `archive_log.py` defaults to 30 days against this branch's 90-day log read.
 
 ## Left out
 
@@ -85,4 +109,4 @@ Not fixed: banned-style phrases and a stale "four skills" count in `docs/gbrain-
 - Items 8 and 9.
 - `gapscan.py` does not know `type: history`, so a short new history file shows as thin.
 - Log rotation: the template names `log-archive/`, but no step moves entries there.
-- The seven parallel upgrades (locators, capture, volatile facts, nightly cost, inbox fold, read logging, eval refresh) land in their own PRs on `upgrade/<slug>` branches. Where they change the nightly or the skills, they need to be rebased onto this branch or reconciled after it merges. The eval PR adds `skills/wiki-eval/questions.example.jsonl` next to this branch's `skills/wiki-eval/templates/questions.jsonl`; keep one and point `SKILL.md` at it.
+- The seven parallel upgrades (locators, capture, volatile facts, nightly cost, inbox fold, read logging, eval refresh) land in their own PRs on `upgrade/<slug>` branches. Where they change the nightly or the skills, they need to be rebased onto this branch or reconciled after it merges. The eval PR (#2) adds `skills/wiki-eval/question-types.md`, grading rules for locate, since and volatile questions. This branch's `wiki-eval/SKILL.md` does not read it yet; after both merge, link it from Step 3.

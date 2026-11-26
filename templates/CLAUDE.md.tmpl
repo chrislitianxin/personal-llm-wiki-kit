@@ -322,7 +322,7 @@ What follows from this — open work, watch-outs, what could go wrong.
 This is the nightly job. See `scheduled-tasks/wiki-nightly/` (if configured).
 
 1. Pull from Slack channels matching `*<product>*` + DMs + @-mentions of the user
-   since the last complete nightly run (see the nightly task's window rules).
+   since the last run that completed the Slack pass (see the nightly task's window rules).
 2. For each thread, ask: did something happen here worth remembering?
    - A decision (small or large) → write/update `decisions/<date>-<slug>.md`
    - Project status / blocker → update `projects/<slug>.md` Status section
@@ -440,7 +440,8 @@ to `wiki/inbox.md` as a suggestion for the user.
 - **Slack channels**: the product keyword(s), per-project channel pattern, pinned-ID backstop list and exclusions live in [wiki/meta/slack-channels.md](wiki/meta/slack-channels.md). The nightly reads and appends to it; queries do not need it. (Kept out of this file because the nightly must never modify CLAUDE.md.)
 - **Announcement sweep** (per ADR-006, impact-filtered): `#<your-channel>`, `#<your-channel>`, ... — surface only what matches the user's repos/projects/team + high-impact vocabulary; never raw-distill.
 - **Calendar lookahead** (per ADR-006): next 7 days, meetings needing prep only.
-- **Repos in scope**: <repo1>, <repo2>, ... — order = ingest priority for PR scans.
+- **Calendar prep people**: <stakeholder names besides the manager and skip-level>. The nightly flags 1:1s and reviews with them for prep.
+- **Repos in scope**: <repo1>, <repo2>, ... — order = ingest priority for PR scans. Write `owner/repo` when the repo is not under your default `gh` owner.
 - **Default cadence**: on-demand ingest + nightly distill at ~04:00 local.
 
 <details>

@@ -37,9 +37,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import shutil
 from datetime import date
 from pathlib import Path
+from urllib.parse import quote, unquote
 
 PAGE_DIRS = ["projects", "repos", "concepts", "decisions", "people"]
 NON_PAGE_FILES = {"allowlist.md", "contacts.jsonl", "README.md"}
@@ -78,7 +80,7 @@ def first_line(body: str) -> str:
     for line in body.splitlines():
         s = line.strip()
         if s and not s.startswith("#") and not s.startswith("##"):
-            return s[:90]
+            return s.lstrip("> ").strip()[:90]
     return ""
 
 
@@ -92,8 +94,26 @@ def descriptor(ptype: str, fm: dict, body: str) -> str:
     return first_line(body)
 
 
+def index_link(sub: str, p: Path) -> str:
+    label = p.stem.replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
+    return f"[{label}](wiki/{sub}/{quote(p.name)})"
+
+
+def existing_glosses(index: Path) -> dict:
+    """Map wiki/<dir>/<file>.md -> the gloss already written for it, so a regen keeps hand edits."""
+    if not index.exists():
+        return {}
+    out = {}
+    for line in index.read_text(errors="replace").splitlines():
+        m = re.match(r"^-\s+\[(?:\\.|[^\]\\])*\]\(<?(wiki/[^)>]+?\.md)>?\)\s+—\s+(.+)$", line)
+        if m:
+            out[unquote(m.group(1))] = m.group(2)
+    return out
+
+
 def regen_index(target: Path) -> int:
     wiki = target / "wiki"
+    kept = existing_glosses(target / "index.md")
     by_type: dict[str, list] = {d: [] for d in PAGE_DIRS}
     count = 0
     for sub in PAGE_DIRS:
@@ -104,8 +124,8 @@ def regen_index(target: Path) -> int:
             if p.name in NON_PAGE_FILES:
                 continue
             fm, body = split_frontmatter(p.read_text(errors="replace"))
-            desc = descriptor(sub.rstrip("s"), fm, body)
-            line = f"- [{p.stem}](wiki/{sub}/{p.name})" + (f" — {desc}" if desc else "")
+            desc = kept.get(f"wiki/{sub}/{p.name}") or descriptor(sub.rstrip("s"), fm, body)
+            line = f"- {index_link(sub, p)}" + (f" — {desc}" if desc else "")
             by_type[sub].append(line)
             count += 1
 

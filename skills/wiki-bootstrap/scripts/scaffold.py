@@ -29,7 +29,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-WIKI_SUBDIRS = ["projects", "repos", "concepts", "people", "decisions"]
+WIKI_SUBDIRS = ["projects", "repos", "concepts", "people", "decisions", "meta"]
 SOURCE_SUBDIRS = ["docs", "prs", "confluence", "jira", "meetings", "articles"]
 
 # Marker present in every CLAUDE.md this tool generates (see CLAUDE.md.tmpl).

@@ -5,152 +5,149 @@ description: Nightly wiki maintenance: Slack distill + impact-filtered announcem
 
 Operate as the maintainer of the personal LLM wiki at <WIKI_ROOT>/.
 
-FIRST: Read <WIKI_ROOT>/CLAUDE.md. It defines the schema, page formats, hard rules (especially "Slack is distill-only, never store raw"), and workflows. Follow it strictly. Its **Configuration** block is where this task gets the user, team structure, announcement channels, repos in scope and the people worth calendar prep. Read `<WIKI_ROOT>/wiki/meta/slack-channels.md` too: it holds the product keyword(s) for channel discovery (written `<product>` below), the per-project channel pattern, the known-channels backstop and exclusions. If that file is missing, run PASS 1 on DMs and @-mentions only and say in the inbox that no channel config exists.
+FIRST: Read <WIKI_ROOT>/CLAUDE.md. It defines the schema, page formats, hard rules (especially "Slack is distill-only, never store raw") and workflows. Follow it strictly. Its **Configuration** block gives this task the user, the team structure, the announcement channels, the repos in scope, and the people whose meetings need calendar prep. Also read `<WIKI_ROOT>/wiki/meta/slack-channels.md`. It holds the product keyword(s) for channel discovery (written `<product>` below), the per-project channel pattern, the known-channels backstop and the exclusions. If that file is missing, run PASS 1 on DMs and @-mentions only, and say in the inbox that no channel config exists.
 
-STATUS vs HISTORY (schema v2): every pass that updates a project or repo page follows this. If the page's frontmatter has `history: <slug>.history`, add the dated entry at the top of `wiki/projects/<slug>.history.md` (or `wiki/repos/`), under `## Entries`, in the same bullet style as the entries already there, and bump that file's `updated:`. Then rewrite the page's Status (or repo "Recent activity") as current state only: one short block, under ~1,500 characters, ending with the `[[<slug>.history]]` pointer. Never append dated bullets to Status on those pages. Pages without `history:` keep the old behaviour.
+STATUS vs HISTORY (schema v2): every pass that updates a project or repo page follows this rule. If the page's frontmatter has `history: <slug>.history`, add the dated entry at the top of `wiki/projects/<slug>.history.md` (or `wiki/repos/`), under `## Entries`, in the bullet style of the entries already there, and bump that file's `updated:`. Before adding it, look at the entries for the same date. If one already cites the same source (PR, thread permalink or Drive file id), update that entry in place instead of adding a second one. A re-pulled window must not duplicate entries. Then rewrite the page's Status (or the repo's "Recent activity") as current state only: one short block, under ~1,500 characters, ending with the `[[<slug>.history]]` pointer. Never append dated bullets to Status on those pages. Pages without `history:` keep the old behaviour.
 
-SECOND (idempotency — per ADR-001): Before doing any work, read the last **90 days** of `<WIKI_ROOT>/log.md` (90, not 30 — see THIRD; a long gap must not fall off the end of the read). For each `distill | nightly` entry, parse the lines:
+SECOND (idempotency, per ADR-001): before doing any work, read the last **90 days** of `<WIKI_ROOT>/log.md`. Read 90 days, not 30, so a long gap does not fall off the end of the read (see THIRD). For each `distill | nightly` entry, parse these lines:
   `Processed Slack thread timestamps: ts1, ts2, ...`
-  `Processed PR numbers: repo#num, repo#num, ...`
+  `Processed PR numbers: repo#num, owner/repo#num, ...`
   `Processed Drive note IDs: fileId, fileId, ...`
-Build three sets: `seen_slack_ts`, `seen_pr_ids`, and `seen_drive_ids`. Skip any thread/PR/Drive-file found in these sets during the passes below. Also read `<WIKI_ROOT>/inbox.md` if it exists for awareness of what was surfaced last run (you do NOT need to re-surface those items).
+Build three sets: `seen_slack_ts`, `seen_pr_ids` and `seen_drive_ids`. Skip any thread, PR or Drive file found in these sets during the passes below. Also read `<WIKI_ROOT>/inbox.md` if it exists, to know what the last run surfaced. You do NOT need to re-surface those items.
 
-**Parse defensively — past entries may annotate their IDs.** A field can carry trailing prose (`<repo>#123 (SNAPSHOTTED`, `<drive-id> (<meeting title> — INGESTED). Skipped low-signal: ...`). For each comma-separated field take the **leading token only** — `^([A-Za-z0-9_.\-]+)#(\d+)` for PRs, `^\d{10}\.\d+` for Slack ts, `^[A-Za-z0-9_\-]{20,}` for Drive ids — and discard the remainder. Do not assume the field is a bare id.
+**Parse defensively.** Past entries may annotate their IDs with trailing prose (`<repo>#123 (SNAPSHOTTED`, `<drive-id> (<meeting title>, INGESTED). Skipped low-signal: ...`). For each comma-separated field, take the **leading token only** and discard the rest:
+  - PRs: `^([A-Za-z0-9_.\-]+(?:/[A-Za-z0-9_.\-]+)?)#(\d+)` (matches `repo#123` and `owner/repo#123`)
+  - Slack ts: `^\d{10}\.\d+`
+  - Drive ids: `^[A-Za-z0-9_\-]{20,}`
+Do not assume a field is a bare id.
 
-THIRD (gap-aware window): determine the lookback window from the log, NOT a fixed 24h. From the 90-day read above, find the most recent `## [YYYY-MM-DD] distill | nightly` entry **that is not marked `PARTIAL`** and set `WINDOW_START` = that date at 00:00 local. A `PARTIAL` entry does not move the window forward: the next run re-pulls from the last complete run, and the dedup sets skip what the partial run did finish. Passes 1, 1b, 2, and 2b pull from `WINDOW_START` → now, so a skipped run (cron didn't fire, laptop asleep, MCP down, run crashed) self-heals on the next run instead of silently dropping everything older than 24h. The `seen_slack_ts` / `seen_pr_ids` / `seen_drive_ids` dedup above makes the wider re-pull safe (no double-processing). Passes 3 (drift) and 4 (calendar) are NOT windowed and are unaffected.
+THIRD (gap-aware window, one per pass): the windowed passes are 1 and 1b (Slack), 2 (PRs) and 2b (Drive). Each gets its own `WINDOW_START`: 00:00 local on the date of the most recent `distill | nightly` entry in the 90-day read in which **that pass completed**. A pass completed in an entry unless the entry's header lists it as skipped (`PARTIAL: skipped 1,1b (Slack MCP unavailable)`, see APPEND below). Read an older `PARTIAL` header that names no passes as "all windowed passes skipped". This way a run that skipped a pass (cron didn't fire, laptop asleep, MCP down, placeholder config, out of time, crash) does not move that pass's window, and the next run re-pulls from the pass's last completed date. The `seen_*` sets make the wider re-pull safe. Passes 3 (drift) and 4 (calendar) are not windowed.
 
-**No 24h fallback.** If no `distill | nightly` entry exists anywhere in the 90-day read, do NOT fall back to now − 24h: the longer the outage, the *wider* the window must be. Set `WINDOW_START` = now − 30 days, cap the passes at that, and state at the top of the inbox that no prior nightly was found in 90 days, so the window is a **30-day floor and coverage before it is unverified**. On the very first run of a new wiki, say that instead.
+**No 24h fallback.** If no entry in the 90-day read completed a pass (no nightly at all, or every entry skipped it), set that pass's `WINDOW_START` to now − 30 days, cap the pass at that, and say at the top of the inbox which passes run on this **30-day floor** and that coverage before it is unverified. A longer outage needs a wider window, never a narrower one. On the very first run of a new wiki, say that instead.
 
-**Report run health explicitly — a fired-but-empty run is invisible otherwise.** With the default weekday-only schedule (`0 4 * * 1-5`):
-  - Weekend non-firing is by design. A Monday run legitimately spans Fri 00:00 → Mon. Do NOT report Sat/Sun as missed nights.
-  - Compute the **expected run dates** between `WINDOW_START` and now from the task's cron, compare against the `distill | nightly` entries actually present, and report the difference in the inbox as `N expected runs, M logged, K missing (dates)`.
-  - A run that **fired but produced no log entry** (the task's `lastRunAt` advanced while no entry appeared) is a *crash or timeout*, not a missed dispatch. Say which one it was if you can tell them apart, and never assert "the cron did not fire" without checking. If the scheduled-tasks MCP is available, `list_scheduled_tasks` gives `lastRunAt` / `nextRunAt` / `enabled` for `wiki-nightly`; use it rather than inferring.
+**Report run health in the inbox.** A run that fired but did nothing is invisible otherwise. With the default weekday-only schedule (`0 4 * * 1-5`):
+  - Weekends are skipped by design. A Monday run legitimately spans Fri 00:00 → Mon. Do NOT report Sat/Sun as missed nights.
+  - Compute the **expected run dates** between the oldest `WINDOW_START` and now from the task's cron. Compare them with the `distill | nightly` entries present, and report `N expected runs, M complete, P partial, K missing (dates)`.
+  - A run that **fired but produced no log entry** (the task's `lastRunAt` advanced and no entry appeared) is a crash or a timeout, not a missed dispatch. Say which, if you can tell them apart. Never assert "the cron did not fire" without checking. If the scheduled-tasks MCP is available, `list_scheduled_tasks` gives `lastRunAt`, `nextRunAt` and `enabled` for `wiki-nightly`. Use it rather than inferring.
 
-**Write the log entry even if the run is cut short (checkpoint rule).** The `Processed …` lines are what keep the next run from redoing work, so a partial run must still append its entry, with whatever it did process, plus `PARTIAL: <what was skipped and why>` in the header. Run-health counts a `PARTIAL` entry as a partial run, not a logged one. A crashed run that logs nothing makes the next run re-pull work it already did and look like a dispatch failure. If you are running low on context or time, stop collecting and go straight to writing the log + inbox; never exit without an entry.
+**Always write the log entry (checkpoint rule).** The `Processed …` lines keep the next run from redoing work, so every run appends its entry, including a run that is cut short. If any windowed pass was skipped or not finished, for any reason, the header carries `PARTIAL: skipped <pass numbers> (<reason>)`. A crashed run that logs nothing makes the next run redo work and look like a dispatch failure. If you are running low on context or time, stop collecting and go straight to writing the log and the inbox. Never exit without an entry.
 
-**Gap-run discipline (window > 2 days).** A wide window is denser than a nightly one (a 7-day catch-up can meet the PR filter 90 times), so cost-control the passes and be explicit about it:
-  - Prioritize: user-authored PRs and the user's own meetings first, then the rest.
-  - **Declare every cap and deferral in the inbox** ("N met the filter, M snapshotted, K one-lined"; "deferred, not ingested: <file> — <reason>"). Silent truncation reads as full coverage.
-  - Prefer breadth of *detection* over depth of *snapshotting*: one-line 80 PRs and name the 6 that mattered rather than snapshot 20 and never reach the last three days.
+**Gap-run discipline (window > 2 days).** A wide window is denser than a nightly one (a 7-day catch-up can meet the PR filter 90 times), so cost-control the passes and say so:
+  - Do user-authored PRs and the user's own meetings first, then the rest.
+  - **Declare every cap and deferral in the inbox** ("N met the filter, M snapshotted, K one-lined"; "deferred, not ingested: <file>, <reason>"). Silent truncation reads as full coverage.
+  - Prefer breadth of detection over depth of snapshotting. One-line 80 PRs and name the 6 that mattered, rather than snapshot 20 and never reach the last three days.
+  - A pass you cut short counts as skipped in the header, so its window does not move.
 
 Do the following passes, in order:
 
 PASS 1 — Slack distill (distill, never store raw):
-  - Use the Slack MCP tools if available (slack_search_channels for exhaustive channel discovery, slack_list_channels, slack_read_messages, slack_get_thread, slack_list_users — or your environment's equivalents).
-  - If Slack MCP is NOT connected: skip this pass, note in the inbox that Slack ingest was skipped because MCP is unavailable, and continue to PASS 2.
-  - If the product keyword in `slack-channels.md` is still `<product>` or another `<placeholder>`, skip the channel scan (DMs and @-mentions still run) and say so in the inbox.
-  - Otherwise, pull from `WINDOW_START` → now (see THIRD above) from: (a) every Slack channel whose name contains "<product>" as a **substring anywhere** (case-insensitive — NOT a `#<product>-*` prefix match; this catches `prj-*-<product>-*` channels too, not just `#<product>-*`), (b) all DMs, and (c) threads where the user is @-mentioned.
-  - **Per-project channels the user is a member of are never long-tail.** If `slack-channels.md` names a per-project channel pattern (e.g. `#<product>-prj-*`), scan every matching channel the user is a **member** of in full over the whole window, enumerate them by membership rather than trusting the backstop list, and never file them under "the long tail was empty". If one can't be read, report it as a visible gap. Scope cuts and "you are blocking us" messages tend to land only in these channels.
-  - **Channel enumeration must be exhaustive — this is the usual miss:**
-    - Use `slack_search_channels` (the channel-name finder) with query `<product>`, NOT just `slack_list_channels` (which returns only channels the user has already JOINED).
-    - **Follow pagination to the end** — keep requesting `next_cursor` until it's exhausted — and include **both public and private** channel types. Do NOT stop at the first page or cap at the first N channels.
-    - **Union the result with the known-channels backstop** listed in `wiki/meta/slack-channels.md`, and always scan those even if search misses them. If you discover a `*<product>*` channel that's not in that backstop list, append it there (with its channel ID) as part of this run. Never write channel lists into CLAUDE.md.
-    - If a matched channel can't be read (not a member / private), do NOT silently skip it — note it in the inbox as "couldn't read #<name> (not a member)" so the gap is visible and the user can join it. Do NOT auto-join channels.
-  - **Idempotency check (ADR-001)**: for each thread, if `thread.ts in seen_slack_ts`, SKIP — already distilled in a previous run.
-  - Track newly-processed thread timestamps in `processed_slack_ts_this_run` for the log entry.
-  - For each non-skipped thread, decide whether something happened worth remembering:
-    - A decision was made → write or update wiki/decisions/YYYY-MM-DD-<slug>.md per the template in CLAUDE.md. **Slug collision check (ADR-001)**: if that filename already exists, suffix `-2`, `-3`, etc.
-    - Project status or blocker mentioned → update the relevant wiki/projects/<slug>.md "Status" section.
-    - Style / relationship / political-context signal for an allowlisted person → update wiki/people/<handle>.md (do NOT create pages for handles not listed in wiki/people/allowlist.md). If the page does NOT yet exist for an allowlisted handle, CREATE it on the first sufficient signal — use the template in CLAUDE.md "wiki/people/<slack-handle>.md" section, populate from allowlist.md (slack_id, role, pod) + observed Slack tone/topics, and set `sensitivity: high`. A "sufficient signal" is: ≥3 messages observed this run that reveal style/tone, OR a recurring meeting attended, OR a substantive 1:1 happened. Single one-line messages don't trigger creation.
-    - Not-yet-allowlisted handle seen 3+ times → append to the "Candidates (auto-surfaced)" section in wiki/people/allowlist.md.
-  - After distillation, DISCARD the raw thread text. Do NOT write into sources/slack/ or anywhere else.
+  - Use the Slack MCP tools if available (slack_search_channels for channel discovery, slack_list_channels, slack_read_messages, slack_get_thread, slack_list_users, or your environment's equivalents).
+  - If the Slack MCP is NOT connected, skip this pass and PASS 1b, mark both skipped in the log header, note in the inbox that Slack ingest was skipped because the MCP is unavailable, and continue to PASS 2.
+  - If the product keyword in `slack-channels.md` is still `<product>` or another `<placeholder>`, skip the channel scan (DMs and @-mentions still run), mark PASS 1 skipped, and say so in the inbox.
+  - Otherwise, pull from `WINDOW_START` → now (see THIRD) from: (a) every Slack channel whose name contains "<product>" as a **substring anywhere** (case-insensitive, not a `#<product>-*` prefix match, so `prj-*-<product>-*` channels count too), (b) all DMs, and (c) threads where the user is @-mentioned.
+  - **Per-project channels the user is a member of are never long tail.** If `slack-channels.md` names a per-project channel pattern (e.g. `#<product>-prj-*`), scan every matching channel the user is a **member** of in full over the whole window. Enumerate them by membership rather than from the backstop list, and never file them under "the long tail was empty". If one can't be read, report it as a visible gap. Scope cuts and "you are blocking us" messages tend to land only in these channels.
+  - **Enumerate channels exhaustively.** Missing channels is the most common failure of this pass.
+    - Use `slack_search_channels` with query `<product>`, NOT only `slack_list_channels`, which returns only channels the user has already joined.
+    - **Follow pagination to the end** by requesting `next_cursor` until it is exhausted, and include **both public and private** channels. Do NOT stop at the first page or cap at the first N channels.
+    - **Union the result with the known-channels backstop** in `wiki/meta/slack-channels.md`, and always scan those even if search misses them. If you find a `*<product>*` channel that is not in the backstop list, append it there with its channel ID. Never write channel lists into CLAUDE.md.
+    - If a matched channel can't be read (not a member, private), do NOT skip it silently. Note it in the inbox as "couldn't read #<name> (not a member)" so the user can join it. Do NOT auto-join channels.
+  - **Idempotency (ADR-001):** if `thread.ts` is in `seen_slack_ts`, SKIP the thread. A previous run already distilled it.
+  - Track newly processed thread timestamps in `processed_slack_ts_this_run` for the log entry.
+  - For each remaining thread, decide whether something happened worth remembering:
+    - A decision was made → write or update wiki/decisions/YYYY-MM-DD-<slug>.md per the template in CLAUDE.md. **Slug collision check (ADR-001):** if that filename already exists, suffix `-2`, `-3`, etc.
+    - Project status or a blocker was mentioned → update the relevant wiki/projects/<slug>.md "Status" section (see STATUS vs HISTORY).
+    - A style, relationship or political-context signal for an allowlisted person → update wiki/people/<handle>.md. Do NOT create pages for handles that are not in wiki/people/allowlist.md. If an allowlisted handle has no page yet, CREATE it on the first sufficient signal: use the CLAUDE.md template for "wiki/people/<slack-handle>.md", fill it from allowlist.md (slack_id, role, pod) and the observed Slack tone and topics, and set `sensitivity: high`. A sufficient signal is ≥3 messages this run that show style or tone, a recurring meeting attended, or a substantive 1:1. Single one-line messages don't trigger creation.
+    - A handle not yet allowlisted, seen 3+ times → append it to the "Candidates (auto-surfaced)" section in wiki/people/allowlist.md.
+  - After distilling, DISCARD the raw thread text. Do NOT write into sources/slack/ or anywhere else.
 
-PASS 1b — Announcement sweep (impact-filtered, distill-only — per ADR-006):
-  - If Slack MCP is unavailable, skip (same as PASS 1).
-  - Scan `WINDOW_START` → now (see THIRD above) of the cross-cutting channels listed under CLAUDE.md "Configuration → Announcement sweep" (none are caught by the `*<product>*` filter). If that list is empty or still holds `<placeholders>`, skip this pass and say so in the inbox.
-  - **SURFACE A MESSAGE ONLY IF it matches the user's impact surface** (broad net, narrow filter — do NOT distill everything in these channels; that would flood the inbox):
+PASS 1b — Announcement sweep (impact-filtered, distill-only, per ADR-006):
+  - If the Slack MCP is unavailable, skip (see PASS 1).
+  - Scan `WINDOW_START` → now (see THIRD) of the cross-cutting channels listed under CLAUDE.md "Configuration → Announcement sweep". The `*<product>*` filter does not catch these. If the list is empty or still holds `<placeholders>`, skip this pass, mark it skipped, and say so in the inbox.
+  - **Surface a message ONLY IF it matches the user's impact area.** Cast a broad net and filter narrowly. Distilling everything in these channels would flood the inbox. A message matches when it has:
     - a repo name from CLAUDE.md "Configuration → Repos in scope" (see wiki/repos/), OR
-    - a project slug or team term (see wiki/projects/ + the team structure in CLAUDE.md "Configuration"), OR
-    - high-impact vocabulary: freeze, code freeze, migration, cutover, deprecat*, sunset, breaking change, rollback, incident, outage, postmortem, access / permission / SSO, tooling change, monorepo, Qdrant, NATS, sandbox / opensandbox, OR
+    - a project slug or team term (see wiki/projects/ and the team structure in CLAUDE.md "Configuration"), OR
+    - high-impact vocabulary: freeze, code freeze, migration, cutover, deprecat*, sunset, breaking change, rollback, incident, outage, postmortem, access / permission / SSO, tooling change, monorepo, CI, build system, dependency upgrade, infrastructure change, OR
     - an @-mention of the user or their team.
-  - **Idempotency (ADR-001 + ADR-006)**: treat announcement message timestamps like Slack threads — skip any ts already in `seen_slack_ts`; add newly-surfaced ts to `processed_slack_ts_this_run` (same log line).
-  - For each surfaced item collect: the signal (1 line) + WHY it's relevant to the user (1 line) + the Slack permalink → goes to the "Org signals that may impact you" inbox section.
-  - If a signal materially changes a project (e.g., a freeze affecting one of the user's repos), also add a one-line note to that project page's Status.
-  - DISCARD raw text after. Everything not matching the filter is ignored, never stored.
+  - **Idempotency (ADR-001 + ADR-006):** treat announcement timestamps like Slack threads. Skip any ts already in `seen_slack_ts`, and add newly surfaced ts to `processed_slack_ts_this_run` (same log line).
+  - For each surfaced item, collect the signal (1 line), why it matters to the user (1 line) and the Slack permalink, for the "Org signals that may impact you" inbox section.
+  - If a signal changes a project (e.g. a freeze on one of the user's repos), also add a one-line note to that project page's Status.
+  - DISCARD the raw text afterwards. Anything that does not match the filter is ignored and never stored.
 
 PASS 2 — PR ingest (related PRs only):
-  - If "Configuration → Repos in scope" is empty or still holds `<placeholders>`, skip this pass and say so in the inbox.
+  - If "Configuration → Repos in scope" is empty or still holds `<placeholders>`, skip this pass, mark it skipped, and say so in the inbox. Do the same if the `gh` CLI is not authenticated.
   - For each repo in CLAUDE.md "Configuration → Repos in scope", in the listed order:
-    - Use `gh pr list` (with --search and --json) to find PRs since `WINDOW_START` (see THIRD above) that are RELATED to the user — i.e., authored by them OR they are a reviewer/requested-reviewer. Skip PRs that don't meet this filter.
-    - **Idempotency check (ADR-001)**: for each qualifying PR, build identifier `f"{repo}#{pr.number}"`. If it's in `seen_pr_ids`, SKIP — already snapshotted in a previous run.
-    - Track newly-processed PR IDs in `processed_pr_ids_this_run` for the log entry.
-    - For each non-skipped PR: snapshot the body + review comments to <WIKI_ROOT>/sources/prs/<repo>/<YYYY-MM-DD>-<num>-<slug>.md
-    - Update the corresponding wiki/repos/<repo>.md "Recent activity" section with a one-liner referencing the PR.
-    - If the PR clearly touches a known project (look for project slugs in the title/body matching files in wiki/projects/), update that project's page status section as well.
+    - Use `gh pr list` (with --search and --json) to find PRs since `WINDOW_START` (see THIRD) that relate to the user: authored by them, or with them as a reviewer or requested reviewer. Skip PRs that don't meet this filter.
+    - **Idempotency (ADR-001):** for each qualifying PR, build the id `f"{repo}#{pr.number}"`, using the repo exactly as written in "Repos in scope" (`repo` or `owner/repo`). If it is in `seen_pr_ids`, SKIP it.
+    - Track newly processed PR ids in `processed_pr_ids_this_run` for the log entry.
+    - For each remaining PR, snapshot the body and review comments to <WIKI_ROOT>/sources/prs/<repo>/<YYYY-MM-DD>-<num>-<slug>.md. If that file already exists (an earlier run wrote it and stopped before logging), overwrite it.
+    - Update wiki/repos/<repo>.md "Recent activity" with a one-liner referencing the PR (see STATUS vs HISTORY).
+    - If the PR touches a known project (project slugs from wiki/projects/ in the title or body), update that project's Status as well.
 
-PASS 2b — Drive meeting-notes ingest (auto-generated meeting notes, e.g. Gemini "Notes by Gemini"; distill-only):
-  - Use the Google Drive MCP (`search_files`, `get_file_metadata`, `read_file_content`). If the Drive MCP is unavailable, skip this pass and note "Drive meeting-notes ingest skipped — MCP unavailable" in the inbox.
-  - List query (catches every auto-recorded meeting, INCLUDING those merely SHARED TO the user — do NOT restrict by owner): `title contains 'Notes by Gemini' and modifiedTime > '<WINDOW_START as RFC3339 UTC, e.g. 2026-06-29T00:00:00Z>'` (adjust the title match to your notetaker's naming convention). Paginate to the end (follow `nextPageToken`); pass `excludeContentSnippets: true` on the listing.
-  - **Idempotency (ADR-001):** for each result, if its Drive file `id` ∈ `seen_drive_ids`, SKIP. Track newly-processed IDs in `processed_drive_ids_this_run`.
-  - **Dedup vs sources/ :** also SKIP if a snapshot already exists for this file under `sources/meetings/` or `sources/drive/` — check with `grep -rl "<file_id>" sources/` (the `file_id` lives in snapshot frontmatter). Never re-ingest an existing source.
-  - **Low-signal filter:** SKIP routine / low-decision-density formats — case-insensitive title match on `Lunch & Learn`, `Show & Share`, `Design Consultation Hours`, `Office Hours`, `Standup`, pure `Demo`s, and 1:1s that do NOT include the user (e.g. a 1:1 between two other colleagues). KEEP substantive meetings: syncs / tech syncs, kick-offs, design/decision reviews, retros, design discussions, bug bashes, and the user's own 1:1s.
-  - For each kept meeting: fetch via `read_file_content` and **DISTILL — never store the verbatim transcript** (these run 8 KB–350 KB and are mostly filler; storing raw violates the distill-only spirit of hard rule #1). Snapshot ONLY the notes (Summary / Decisions / Next steps / key Details + who-said-what attributions) to `sources/meetings/<meeting-date YYYY-MM-DD>-<title-kebab>.md`, with frontmatter: `type: meeting`, `source: google_drive`, `file_id`, `url`, `title`, `meeting_date`, `attendees` (allowlisted handles where resolvable), `owner`, `captured`.
-  - Analyze touched entities (same as a manual ingest): update relevant project Status sections and add the snapshot to those pages' `sources:` (PASS 3 baselines it next run). Attribute positions/decisions to allowlisted people ONLY (ADR-002; people pages are `sensitivity: high`). Do NOT auto-file a decision page off a single meeting unless a decision was clearly ratified — instead surface decisions-in-flight to the inbox "Needs review" as ADR candidates.
-  - Surface a "Meeting notes ingested" list to the inbox: one line per meeting (title + meeting_date + touched pages).
+PASS 2b — Drive meeting-notes ingest (auto-generated meeting notes, e.g. "Notes by Gemini"; distill-only):
+  - Use the Google Drive MCP (`search_files`, `get_file_metadata`, `read_file_content`). If it is unavailable, skip this pass, mark it skipped, and note "Drive meeting-notes ingest skipped: MCP unavailable" in the inbox.
+  - List query: `title contains 'Notes by Gemini' and modifiedTime > '<WINDOW_START as RFC3339 UTC, e.g. 2026-06-29T00:00:00Z>'`. Adjust the title match to your notetaker's naming. Do NOT restrict by owner, so meetings merely shared with the user are included. Follow `nextPageToken` to the end, and pass `excludeContentSnippets: true` on the listing.
+  - **Idempotency (ADR-001):** if a result's Drive file `id` is in `seen_drive_ids`, SKIP it. Track newly processed ids in `processed_drive_ids_this_run`.
+  - **Existing snapshot, not logged:** check `grep -rl "<file_id>" sources/` (the `file_id` is in snapshot frontmatter). If a snapshot exists under `sources/meetings/` or `sources/drive/` but the id is NOT in `seen_drive_ids`, an earlier run wrote it and stopped before its analysis was logged. Do not fetch the file again. Run the analysis step below from the existing snapshot, then add the id to `processed_drive_ids_this_run`. Never write a second snapshot for the same file.
+  - **Low-signal filter:** SKIP routine formats with few decisions. Match titles case-insensitively on `Lunch & Learn`, `Show & Share`, `Design Consultation Hours`, `Office Hours`, `Standup` and pure `Demo`s, and skip 1:1s that do NOT include the user (e.g. a 1:1 between two other colleagues). KEEP syncs and tech syncs, kick-offs, design and decision reviews, retros, design discussions, bug bashes, and the user's own 1:1s. Record skipped ids on a `Skipped Drive IDs:` line (see APPEND).
+  - For each kept meeting, fetch it with `read_file_content` and **DISTILL it. Never store the verbatim transcript.** Transcripts run 8–350 KB and are mostly filler, and storing them breaks hard rule #1. Snapshot ONLY the notes (Summary, Decisions, Next steps, key Details and who-said-what attributions) to `sources/meetings/<meeting-date YYYY-MM-DD>-<title-kebab>.md`, with frontmatter `type: meeting`, `source: google_drive`, `file_id`, `url`, `title`, `meeting_date`, `attendees` (allowlisted handles where resolvable), `owner` and `captured`.
+  - Analysis (same as a manual ingest): update the relevant project Status sections (see STATUS vs HISTORY) and add the snapshot to those pages' `sources:`. PASS 3 baselines it on the next run. Attribute positions and decisions to allowlisted people ONLY (ADR-002; people pages are `sensitivity: high`). Do NOT file a decision page from a single meeting unless the meeting notes record the decision as made. Surface decisions in flight to the inbox "Needs review" section as ADR candidates instead.
+  - Add a "Meeting notes ingested" list to the inbox: one line per meeting (title, meeting_date, touched pages).
 
 PASS 3 — Source drift check (per ADR-003):
-  - Read <WIKI_ROOT>/.wiki-source-hashes.json (create if missing).
-  - **`sources:` entries may be page-relative.** An entry like `../../sources/docs/<project-slug>/PRD.md` in `wiki/projects/<slug>.md` is relative to the page, not the wiki root. Resolve with `normpath(join(dirname(page), entry))` whenever the entry starts with `..`; use it as-is when it starts with `sources/`. A checker that only tests `entry.startswith('sources/')` matches nothing on page-relative wikis and reports a false `0 drift`, so check that the resolver produced a non-zero pair count before trusting a clean result.
+  - Read <WIKI_ROOT>/.wiki-source-hashes.json (create it if missing).
+  - **`sources:` entries may be page-relative.** An entry like `../../sources/docs/<project-slug>/PRD.md` in `wiki/projects/<slug>.md` is relative to the page, not the wiki root. Resolve it with `normpath(join(dirname(page), entry))` when it starts with `..`, and use it as-is when it starts with `sources/`. A checker that only tests `entry.startswith('sources/')` matches nothing on a page-relative wiki and reports a false `0 drift`. Check that the resolver found a non-zero number of pairs before trusting a clean result.
   - Keep the file's existing JSON shape when you write it back. Do not "normalize" a schema you did not create.
-  - Walk all wiki/**/*.md pages (plus the root-level `*.md`). For each page with a `sources:` array in frontmatter:
-    - Resolve each source path to wiki-root-relative form (e.g., `sources/docs/<project-slug>/PRD.md`).
+  - Walk all wiki/**/*.md pages and the root-level `*.md`. For each page with a `sources:` array in frontmatter:
+    - Resolve each source path to wiki-root-relative form (e.g. `sources/docs/<project-slug>/PRD.md`).
     - For each `(page, source)` pair:
-      - If the JSON has no entry for this pair → compute SHA-256 and store as baseline.
-      - Else if `source.mtime <= stored.mtime` → SKIP (cheap path — unchanged).
-      - Else → compute SHA-256 and compare to stored. If equal → just update `mtime` and `hashed_at`. If different → record in drift list AND update stored hash.
-  - Use `shasum -a 256 <file>` for hashing.
-  - Write updated JSON back to disk.
-  - If `drift list` is non-empty, add a section to inbox.md titled "## Sources changed since last sync" with one bullet per affected `(page, source)` pair, formatted: `- [[<page-slug>]] — <source-path> changed (review whether claims still apply)`.
-  - On FIRST run (no JSON existed): write the baseline section to inbox.md as "Source drift baseline established — N pages, M source files tracked. No drift yet."
+      - If the JSON has no entry for the pair, compute SHA-256 and store it as the baseline.
+      - Else if `source.mtime <= stored.mtime`, SKIP (unchanged).
+      - Else compute SHA-256 and compare it with the stored hash. If equal, update only `mtime` and `hashed_at`. If different, add the pair to the drift list AND update the stored hash.
+  - Hash with `shasum -a 256 <file>`.
+  - Write the updated JSON back to disk.
+  - If the drift list is not empty, add an inbox section "## Sources changed since last sync" with one bullet per `(page, source)` pair: `- [[<page-slug>]]: <source-path> changed (review whether claims still apply)`.
+  - On the FIRST run (no JSON existed), add "Source drift baseline established: N pages, M source files tracked. No drift yet." to the inbox.
 
 PASS 4 — Calendar lookahead (per ADR-006):
-  - Use the Calendar MCP (`list_events`) for the next 7 days. If unavailable, skip.
-  - Surface ONLY meetings that need PREP: 1:1s with the manager, skip-level and stakeholders named in CLAUDE.md "Configuration" (skip this criterion while those names are still `<placeholders>`, and say so), design/decision reviews, and anything the user owns or is presenting. SKIP routine standups, socials, and all-hands (unless the user is presenting).
-  - For each, write a one-line prep note (e.g., "weekly with manager — pull recent [[<project-slug>]] status").
-  - NO idempotency — this is a rolling lookahead; regenerate fresh each run.
-  - Output → "Upcoming (next 7 days)" inbox section. Omit the section if Calendar MCP is unavailable or nothing needs prep.
+  - Use the Calendar MCP (`list_events`) for the next 7 days. If it is unavailable, skip this pass.
+  - Surface ONLY meetings that need PREP: 1:1s with the manager, the skip-level and the people listed under CLAUDE.md "Configuration → Calendar prep people"; design and decision reviews; and anything the user owns or presents. Skip the people criterion while those names are still `<placeholders>`, and say so. SKIP routine standups, socials and all-hands unless the user is presenting.
+  - For each, write a one-line prep note (e.g. "weekly with manager: pull recent [[<project-slug>]] status").
+  - No idempotency. This is a rolling lookahead, regenerated each run.
+  - Output goes to the "Upcoming (next 7 days)" inbox section. Omit the section if the Calendar MCP is unavailable or nothing needs prep.
 
-MAINTAIN THE INDEX (per the 2026-06-03 query-accuracy pass): for every page you CREATE or materially change this run, ensure it has (a) an entry in `index.md` under its category with a one-line gloss, and (b) a one-line `>` meta-description blockquote directly under its H1 (per the CLAUDE.md conventions). New decisions/people pages especially MUST be added to `index.md` — wiki-query reads index.md first, so an uncatalogued page is nearly invisible.
+MAINTAIN THE INDEX: for every page you CREATE or materially change this run, make sure it has (a) an entry in `index.md` under its category with a one-line gloss, and (b) a one-line `>` meta-description blockquote directly under its H1 (per the CLAUDE.md conventions). New decision and people pages MUST be added to `index.md`. wiki-query reads index.md first, so a page missing from it is rarely found.
 
 PASS 5 — Regenerate now.md (the priority brief):
   - Run the **Brief workflow** defined in <WIKI_ROOT>/CLAUDE.md ("### Brief").
-  - Run it AFTER passes 1–2 + MAINTAIN THE INDEX above, so it derives from the freshly-updated
-    project Status sections / decisions / inbox Watch items.
-  - This is the `nightly` caller: regenerate UNCONDITIONALLY (skip the on-read freshness check —
-    inputs were just refreshed). Anchor on the existing now.md (or newest wiki/meta/priorities-*.md),
-    fold this run's deltas, re-rank narrative-aware (explicit focus/staffing signals > dependency
-    weight > recency — do NOT filter on `owner:` alone), and overwrite <WIKI_ROOT>/now.md with
-    refreshed frontmatter (`generated:` = now, `inputs_as_of:` = today since this run just refreshed
-    the pages, `contributing_pages:` = pages used).
-  - APPEND to log.md a separate entry: `## [YYYY-MM-DD] brief | regenerated (nightly), top=<slug>`
-    (in ADDITION to the distill entry below).
+  - Run it AFTER passes 1–2b and MAINTAIN THE INDEX, so it uses the freshly updated project Status sections, decisions and inbox Watch items.
+  - This is the `nightly` caller, so regenerate UNCONDITIONALLY and skip the on-read freshness check. Anchor on the existing now.md (or the newest wiki/meta/priorities-*.md), fold in this run's changes, and re-rank (explicit focus and staffing signals, then dependency weight, then recency; do NOT filter on `owner:` alone). Overwrite <WIKI_ROOT>/now.md with refreshed frontmatter: `generated:` = now, `inputs_as_of:` = today, `contributing_pages:` = the pages used.
+  - APPEND a separate log entry, `## [YYYY-MM-DD] brief | regenerated (nightly), top=<slug>`, in addition to the distill entry below.
 
-WRITE the morning summary:
-  - OVERWRITE <WIKI_ROOT>/inbox.md with:
-    - Date header
-    - "Slack distill" section: N threads scanned, M pages updated (or "skipped: MCP unavailable")
-    - "Org signals that may impact you" section (from PASS 1b, if any matches) — each: signal + why-relevant + permalink
-    - "PR ingest" section: list of PRs snapshotted with one-line summary each
-    - "Meeting notes ingested" section (from PASS 2b, if any): one line per meeting — title + meeting_date + touched pages
-    - "Sources changed since last sync" section (from PASS 3, if any)
-    - "Upcoming (next 7 days)" section (from PASS 4, if any meetings need prep)
-    - "Needs review" section: any decisions filed, any new candidate people, any conflicts you noticed (contradictions between pages, stale "in-development" projects that look done, etc.)
+WRITE the morning summary. OVERWRITE <WIKI_ROOT>/inbox.md with:
+  - Date header, then run health (see THIRD) and any 30-day-floor or skipped-pass notes
+  - "Slack distill": N threads scanned, M pages updated (or "skipped: MCP unavailable")
+  - "Org signals that may impact you" (PASS 1b, if any matches): signal, why it matters, permalink
+  - "PR ingest": PRs snapshotted, one-line summary each
+  - "Meeting notes ingested" (PASS 2b, if any): title, meeting_date, touched pages
+  - "Sources changed since last sync" (PASS 3, if any)
+  - "Upcoming (next 7 days)" (PASS 4, if any meeting needs prep)
+  - "Needs review": decisions filed, new candidate people, conflicts noticed (pages that contradict each other, "in-development" projects that look done, etc.)
 
-APPEND to <WIKI_ROOT>/log.md a single entry (per ADR-001 format):
-  ## [YYYY-MM-DD] distill | nightly | <slack-result> | <pr-result> | <meeting-notes-result>
+APPEND to <WIKI_ROOT>/log.md a single entry (per ADR-001):
+  ## [YYYY-MM-DD] distill | nightly | <slack-result> | <pr-result> | <meeting-notes-result>[ | PARTIAL: skipped <pass numbers> (<reason>)]
 
-  Processed Slack thread timestamps: <comma-separated list of processed_slack_ts_this_run, or "none">
-  Processed PR numbers: <comma-separated list of processed_pr_ids_this_run, or "none">
-  Processed Drive note IDs: <comma-separated list of processed_drive_ids_this_run, or "none">
+  Processed Slack thread timestamps: <comma-separated processed_slack_ts_this_run, or "none">
+  Processed PR numbers: <comma-separated processed_pr_ids_this_run, or "none">
+  Processed Drive note IDs: <comma-separated processed_drive_ids_this_run, or "none">
 
   one-paragraph summary
 
-The three `Processed ...` lines are MANDATORY (they power the idempotency dedup on the next run). Write them **even on a partial run** (see THIRD, checkpoint rule).
+The three `Processed ...` lines are MANDATORY. They drive the dedup on the next run. Write them **even on a partial run** (see the checkpoint rule). Add the `PARTIAL` suffix whenever a windowed pass (1, 1b, 2, 2b) was skipped or cut short, listing those passes, e.g. `PARTIAL: skipped 1,1b (Slack MCP unavailable)`.
 
-**Format them for machine re-reading:** each field starts with the bare identifier. Put any annotation after the id inside a single parenthesis (`<repo>#123 (SNAPSHOTTED)`) and never let one field's prose run into the next comma-separated field. To record skips, use a separate line (`Skipped Drive IDs: <id> (low-signal: Lunch & Learn)`) rather than appending sentences to the processed list.
+**Format the `Processed` lines for machine re-reading.** Each field starts with the bare identifier. Put any annotation after the id in a single parenthesis (`<repo>#123 (SNAPSHOTTED)`), and never let one field's prose run into the next field. Record skips on a separate line (`Skipped Drive IDs: <id> (low-signal: Lunch & Learn)`) rather than appending sentences to the processed list.
 
 DO NOT:
   - Send any Slack messages or replies
-  - Touch files in sources/ other than dropping new snapshots into sources/prs/<repo>/ (PR ingest) and sources/meetings/ (Drive meeting-notes ingest, PASS 2b)
-  - Create people/<handle>.md pages for non-allowlisted handles
+  - Touch files in sources/ other than writing new snapshots into sources/prs/<repo>/ (PASS 2) and sources/meetings/ (PASS 2b)
+  - Create people/<handle>.md pages for handles that are not allowlisted
   - Modify CLAUDE.md or any sources/docs file (new Slack channels go to wiki/meta/slack-channels.md)
