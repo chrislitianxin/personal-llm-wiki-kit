@@ -15,14 +15,14 @@ You only need two things: the **skill directories** (below) and this file.
 
 ## 1. Prerequisites
 
-The four wiki skills must be present under `~/.claude/skills/`:
+The wiki skills must be present under `~/.claude/skills/`:
 
 ```bash
 ls ~/.claude/skills | grep wiki
-# expect: wiki-bootstrap  wiki-ingest  wiki-inbox  wiki-query
+# expect: wiki-bootstrap  wiki-eval  wiki-inbox  wiki-ingest  wiki-query
 ```
 
-(From this kit: `for s in wiki-bootstrap wiki-ingest wiki-query wiki-inbox; do cp -R "skills/$s" ~/.claude/skills/; done`)
+(From this kit: `for s in wiki-bootstrap wiki-ingest wiki-query wiki-inbox wiki-eval; do cp -R "skills/$s" ~/.claude/skills/; done`)
 
 Then:
 - Pick an **empty** directory for the wiki — e.g. `~/dev/<team>/wiki`.

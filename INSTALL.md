@@ -65,7 +65,7 @@ mkdir -p "$WIKI_ROOT/scripts" && cp scripts/lint.py "$WIKI_ROOT/scripts/"
 
 ```bash
 mkdir -p ~/.claude/skills
-for skill in wiki-bootstrap wiki-ingest wiki-query wiki-inbox; do
+for skill in wiki-bootstrap wiki-ingest wiki-query wiki-inbox wiki-eval; do
   cp -R "skills/$skill" ~/.claude/skills/
 done
 ```
@@ -74,7 +74,7 @@ Each skill's SKILL.md has a `$WIKI_ROOT` / `$DOCS_ROOT` definition at the top â€
 replace `<WIKI_ROOT>` / `<DOCS_ROOT>` with your actual absolute paths:
 
 ```bash
-for f in ~/.claude/skills/wiki-{ingest,query,inbox,bootstrap}/SKILL.md; do
+for f in ~/.claude/skills/wiki-{ingest,query,inbox,bootstrap,eval}/SKILL.md; do
   sed -i '' "s|<WIKI_ROOT>|$WIKI_ROOT|g; s|<DOCS_ROOT>|$DOCS_ROOT|g; s|<USER_HOME>|$HOME|g" "$f"
 done
 ```
@@ -166,6 +166,14 @@ Verifies each piece works before you depend on it.
    - `$WIKI_ROOT/log.md` has a new `## [YYYY-MM-DD] distill | nightly | ...` entry
    - A new transcript appeared in `~/.claude/projects/`. If `lastRunAt` updated
      but neither file changed, the permission mode is still wrong.
+
+## Measure it (optional)
+
+`/wiki-eval` runs a held-out question set against the wiki with fresh read-only
+agents and grades accuracy, page-hit and the people-page sensitivity gate. The first
+run copies an example `questions.jsonl` into `$WIKI_ROOT/wiki/eval/` and stops: write
+10â€“20 real questions with answer keys yourself, then run it. It costs about 360K
+subagent tokens per question, so it only runs when typed.
 
 ## Daily flow
 
