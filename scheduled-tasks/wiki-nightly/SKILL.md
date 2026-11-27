@@ -28,14 +28,14 @@ Build three sets: `seen_slack_ts`, `seen_pr_ids` and `seen_drive_ids`. Skip any 
   - Drive ids: `^[A-Za-z0-9_\-]{20,}`
 Do not assume a field is a bare id.
 
-THIRD (gap-aware window, one per pass): the windowed passes are 1 and 1b (Slack), 2 (PRs) and 2b (Drive). Each gets its own `WINDOW_START`: 00:00 local on the date of the most recent `distill | nightly` entry among the 90-day headers (SECOND) in which **that pass completed**. A pass completed in an entry unless the entry's header lists it as skipped (`PARTIAL: skipped 1,1b (Slack MCP unavailable)`, see APPEND below). Read an older `PARTIAL` header that names no passes as "all windowed passes skipped". This way a run that skipped a pass (cron didn't fire, laptop asleep, MCP down, out of time, crash) does not move that pass's window, and the next run re-pulls from the pass's last completed date. The `seen_*` sets make the wider re-pull safe. Passes 3 (drift) and 4 (calendar) are not windowed.
+THIRD (gap-aware window, one per pass): the windowed passes are 1 and 1b (Slack), 2 (PRs) and 2b (Drive). Each gets its own `WINDOW_START`: 00:00 local on the date of the most recent `distill | nightly` entry among the 90-day headers (SECOND) in which **that pass completed**. A pass completed in an entry unless the entry's header lists it as skipped (`PARTIAL: skipped 1,1b (Slack MCP unavailable)`, see APPEND below). Read an older `PARTIAL` header that names no passes as "all windowed passes skipped". This way a run that skipped a pass (cron didn't fire, laptop asleep, MCP down, out of time, crash) does not move that pass's window, and the next run re-pulls from the pass's last completed date. The `seen_*` sets make the wider re-pull safe. PASS 2c (sessions) is windowed too, but keeps its own window in its `capture |` log entry, which is written only when the pass completes. Passes 3 (drift) and 4 (calendar) are not windowed.
 
 **Off is not skipped.** A pass the user has not set up is **off**, not skipped. Off passes are not marked `PARTIAL`, do not count in run health, and need no window. A pass is off when:
   - it is listed under CLAUDE.md "Configuration → Nightly passes off" (e.g. `2b` for a user without a Drive notetaker), or
   - its config is empty or still holds `<placeholders>`: the announcement list for 1b, "Repos in scope" for 2. For PASS 1, a placeholder product keyword turns off only the channel scan; DMs and @-mentions still run, so PASS 1 completes.
 A pass that is not off but cannot run (MCP not connected, `gh` not authenticated, out of time, crash) is **skipped** and marks the entry `PARTIAL`. When an off pass is turned on, it has no completed entry, so its first run uses the 30-day floor below. List off passes in one inbox line ("Off: 2b (Configuration)"), not as warnings.
 
-**No 24h fallback.** If no entry in the 90-day headers completed a pass (no nightly at all, or every entry skipped it), set that pass's `WINDOW_START` to now − 30 days, cap the pass at that, and say at the top of the inbox which passes run on this **30-day floor** and that coverage before it is unverified. A longer outage needs a wider window, never a narrower one. On the very first run of a new wiki, say that instead.
+**No 24h fallback.** If no entry in the 90-day headers completed a pass (no nightly at all, or every entry skipped it), set that pass's `WINDOW_START` to now − 30 days, cap the pass at that, and say at the top of the inbox which passes run on this **30-day floor** (PASS 2c applies the same floor to its own window) and that coverage before it is unverified. A longer outage needs a wider window, never a narrower one. On the very first run of a new wiki, say that instead.
 
 **Report run health in the inbox.** A run that fired but did nothing is invisible otherwise. With the default weekday-only schedule (`0 4 * * 1-5`):
   - Off passes (see above) are not counted.
@@ -110,6 +110,13 @@ PASS 2b — Drive meeting-notes ingest (auto-generated meeting notes, e.g. "Note
   - Analysis (same as a manual ingest): update the relevant project Status sections (see STATUS vs HISTORY) and add the snapshot to those pages' `sources:`. PASS 3 baselines it on the next run. Attribute positions and decisions to allowlisted people ONLY (ADR-002; people pages are `sensitivity: high`). Do NOT file a decision page from a single meeting unless the meeting notes record the decision as made. Record decisions in flight as `adr` items through `inbox_items.py upsert` instead (see WRITE the morning summary), so they appear in "Needs review" with an id.
   - Add a "Meeting notes ingested" list to the inbox: one line per meeting (title, meeting_date, touched pages).
 
+PASS 2c — Session capture (Claude Code sessions → artifact locators, digest-only). This pass is **off** (see "Off is not skipped") when <WIKI_ROOT>/scripts/capture_sessions.py or ~/.claude/skills/wiki-capture/SKILL.md does not exist, or "Nightly passes off" lists `2c`.
+  - Follow ~/.claude/skills/wiki-capture/SKILL.md steps 1–7. Its window comes from its own `capture |` log entry, not from `WINDOW_START`. With no `capture |` entry in the 90-day read, the window starts at now − 30 days: name 2c in the inbox's 30-day-floor note (see "No 24h fallback").
+  - Caps: digest at 60,000 characters (`--budget-chars 60000`, about 15K tokens), at most 25 bullets per run. Keep both on a gap run. Sessions past a cap are not lost: the logged window ends where the cap cut, and the next run starts there.
+  - Read digests only, never a raw transcript. Never write people content or a decision page from a session.
+  - If `capture_sessions.py` exits non-zero (2 = no transcripts folder, 3 = no people allowlist) or runs past 5 minutes, or the run is cut short before step 7, the pass is **skipped**: mark `2c` in the distill entry's `PARTIAL` header, note it in the inbox, write no `capture |` entry (so its window does not move), and continue.
+  - Its report becomes the inbox section "Captured from sessions".
+
 PASS 3 — Source drift check (per ADR-003):
   - Read <WIKI_ROOT>/.wiki-source-hashes.json (create it if missing).
   - **`sources:` entries may be page-relative.** An entry like `../../sources/docs/<project-slug>/PRD.md` in `wiki/projects/<slug>.md` is relative to the page, not the wiki root. Resolve it with `normpath(join(dirname(page), entry))` when it starts with `..`, and use it as-is when it starts with `sources/`. A checker that only tests `entry.startswith('sources/')` matches nothing on a page-relative wiki and reports a false `0 drift`. Check that the resolver found a non-zero number of pairs before trusting a clean result.
@@ -164,6 +171,7 @@ WRITE the morning summary. OVERWRITE <WIKI_ROOT>/inbox.md with:
   - "Org signals that may impact you" (PASS 1b, if any matches): signal, why it matters, permalink
   - "PR ingest": PRs snapshotted, one-line summary each
   - "Meeting notes ingested" (PASS 2b, if any): title, meeting_date, touched pages
+  - "Captured from sessions" (PASS 2c, if it ran): locators written, unplaced locators, decision candidates, the window, skip counts
   - "Sources changed since last sync" (PASS 3, if any)
   - "Upcoming (next 7 days)" (PASS 4, if any meeting needs prep)
   - "Needs review": decisions filed this run, then the tracked items below.
@@ -182,7 +190,7 @@ APPEND to <WIKI_ROOT>/log.md a single entry (per ADR-001):
 
   one-paragraph summary
 
-The three `Processed ...` lines are MANDATORY. They drive the dedup on the next run. Write them **even on a partial run** (see the checkpoint rule). Add the `PARTIAL` suffix whenever a windowed pass (1, 1b, 2, 2b) that is not off was skipped or cut short, listing those passes, e.g. `PARTIAL: skipped 1,1b (Slack MCP unavailable)`. Off passes never appear in it.
+The three `Processed ...` lines are MANDATORY. They drive the dedup on the next run. Write them **even on a partial run** (see the checkpoint rule). Add the `PARTIAL` suffix whenever a windowed pass (1, 1b, 2, 2b, 2c) that is not off was skipped or cut short, listing those passes, e.g. `PARTIAL: skipped 1,1b (Slack MCP unavailable)`. Off passes never appear in it.
 
 **Format the `Processed` lines for machine re-reading.** Each field starts with the bare identifier. Put any annotation after the id in a single parenthesis (`<repo>#123 (SNAPSHOTTED)`), and never let one field's prose run into the next field. Record skips on a separate line (`Skipped Drive IDs: <id> (low-signal: Lunch & Learn)`) rather than appending sentences to the processed list.
 
@@ -198,6 +206,7 @@ COLLECTOR OUTPUT CAPS (when passes are fanned out to subagents):
 
 DO NOT:
   - Send any Slack messages or replies
+  - Read raw Claude Code transcripts (PASS 2c reads the digest only)
   - Touch files in sources/ other than writing new snapshots into sources/prs/<repo>/ (PASS 2) and sources/meetings/ (PASS 2b)
   - Create people/<handle>.md pages for handles that are not allowlisted
   - Modify CLAUDE.md or any sources/docs file (new Slack channels go to wiki/meta/slack-channels.md)

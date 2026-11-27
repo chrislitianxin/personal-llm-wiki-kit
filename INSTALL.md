@@ -101,7 +101,7 @@ $EDITOR "$WIKI_ROOT/scripts/volatile_repos.json"
 
 ```bash
 mkdir -p ~/.claude/skills
-for skill in wiki-bootstrap wiki-ingest wiki-query wiki-inbox wiki-eval; do
+for skill in wiki-bootstrap wiki-ingest wiki-query wiki-inbox wiki-eval wiki-capture; do
   cp -R "skills/$skill" ~/.claude/skills/
 done
 ```
@@ -110,7 +110,7 @@ Each skill's SKILL.md has a `$WIKI_ROOT` / `$DOCS_ROOT` definition at the top â€
 replace `<WIKI_ROOT>` / `<DOCS_ROOT>` with your actual absolute paths:
 
 ```bash
-for f in ~/.claude/skills/wiki-{ingest,query,inbox,bootstrap,eval}/SKILL.md; do
+for f in ~/.claude/skills/wiki-{ingest,query,inbox,bootstrap,eval,capture}/SKILL.md; do
   sed -i '' "s|<WIKI_ROOT>|$WIKI_ROOT|g; s|<DOCS_ROOT>|$DOCS_ROOT|g; s|<USER_HOME>|$HOME|g" "$f"
 done
 ```
