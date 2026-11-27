@@ -51,11 +51,13 @@ The first filter missed one people-evaluation session that used no review or car
 - Every human prompt in the whole transcript is checked, including prompts before `--since`, with no length cap.
 - The rendered digest is checked too, plus every cwd, branch and written path, the closing reply, Jira summaries and artifact titles. Text is checked as written and with path separators turned into spaces.
 - A session that shares any event with a dropped session (a fork) is dropped.
-- Names come from the people allowlist: full names, handles and first names. Names under 5 letters, and a short stopword list, match only capitalized; the rest match in any case. A missing or empty allowlist stops the script (exit 3) unless `--allow-empty-allowlist` is passed.
-- Vocabulary covers reviews and calibration, promotion and career, compensation, performance plans, 1:1s, interviews and hiring, and evaluation words near a name.
+- Names come from the people allowlist: full names, handles, name parts, and candidate handles named at the start of a bullet. Every name matches in any case. A missing or empty allowlist stops the script (exit 3) unless `--allow-empty-allowlist` is passed. A script that imports the filter without an allowlist gets a match for every text, so it drops instead of keeps.
+- People-facing skills (standup, Slack, coaching, review and hiring skills) drop a session wherever they appear in it, not only first.
+- The wiki root comes from `WIKI_ROOT` or, failing that, the folder above the script.
+- Vocabulary covers reviews and calibration, promotion and career, compensation, performance plans, 1:1 and 1-1 meetings, interviews and hiring, growth plans, judgments of "his" or "her" work, and evaluation words near a name. It is a superset of the locator registry's built-in filter, except five technical phrases that filter also caught: a package install, a careers page, a relationship with a table, feedback on a PR, and `360` as an SVG size.
 - `--check FILE` runs the same rules plus "any allowlisted name" over the lines the skill is about to write.
 
-Repro set from the review: 11 of 11 sensitive cases dropped, 6 of 6 ordinary cases kept (a package install, "handle errors", a database relationship, an endpoint performance review, a careers page, feedback on a PR). On three real days the stricter gate dropped 3 of 81 sessions that the first gate kept (3.7%), each for an allowlisted name near "review" or an evaluation word.
+Repro sets from two review rounds: 11 of 11 and then 28 of 28 sensitive cases dropped or skipped (lowercase short names, 1-1 meetings, people skills used mid-session, evaluations of someone not on the allowlist, titles and paths). The benign control and 6 of 6 ordinary cases were kept (a package install, "handle errors", a database relationship, an endpoint performance review, a careers page, feedback on a PR). On three real days the stricter gate drops 3 of 81 session-days that the first gate kept (3.7%). All three come from one session and its fork, which assigned workstreams to named people.
 
 The gold set flagged 5 people items in the 10 sampled sessions; none appeared in any proposal. The gate is still a set of regexes and can miss a people question phrased with none of its words. The skill re-checks every output line, never writes people or decision pages, and writes link lines, not prose.
 

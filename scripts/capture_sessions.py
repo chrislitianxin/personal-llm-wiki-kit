@@ -33,40 +33,62 @@ import re
 import sys
 
 HOME = os.path.expanduser("~")
-WIKI = os.environ.get("WIKI_ROOT", os.path.join(HOME, "wiki"))
+WIKI = os.environ.get("WIKI_ROOT") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPOS_ROOT = os.environ.get("CAPTURE_REPOS_ROOT", os.path.join(HOME, "dev"))
 OWNER = os.environ.get("WIKI_OWNER_NAME", "")
 
 SKIP_PROJECT = re.compile(os.environ.get("CAPTURE_SKIP_PROJECTS", r"-cache-|bench"))
-SKIP_SKILLS = {
-    "wiki-query", "wiki-inbox", "wiki-ingest", "wiki-bootstrap", "wiki-capture", "wiki-eval",
-    "standup", "morning-debrief", "slacker", "comms-coach", "one-on-one", "perf-review",
+# Wiki and tooling skills drop a session only when it starts with one.
+FIRST_SKIP_SKILLS = {
+    "wiki-query", "wiki-inbox", "wiki-ingest", "wiki-bootstrap", "wiki-eval", "wiki-capture",
     "explain-usage", "keybindings-help", "statusline-setup",
+}
+# People-facing skills drop a session wherever they appear in it.
+PEOPLE_SKILLS = {
+    "morning-debrief", "slacker", "comms-coach", "standup", "one-on-one", "perf-review",
 } | set(filter(None, os.environ.get("CAPTURE_SKIP_SKILLS", "").split(",")))
+PEOPLE_SKILL_RE = re.compile(r"perf|1-?on-?1|one-on-one|1-1|calibrat|promo|hiring|interview|people"
+                             r"|career|coach|brag|360|standup|slack|debrief|feedback-for|review-cycle", re.I)
+SKIP_SKILLS = FIRST_SKIP_SKILLS | PEOPLE_SKILLS
+
+
+def is_people_skill(name):
+    name = (name or "").split(":")[-1]
+    return name in PEOPLE_SKILLS or bool(PEOPLE_SKILL_RE.search(name)) and name not in FIRST_SKIP_SKILLS
 
 NAME = r"(?-i:[A-Z][a-z]+)"
+NOT_THING = (r"(?!(?:this|the|that|my|our|a|an|these|those|your|its)\s+(?:prs?|diffs?|changes?|code|docs?|design|page"
+             r"|cards?|skills?|prompts?|ui|api|spec|plan|draft|tools?|tests?|branch|commit|feature|component)\b)"
+             r"(?!(?:this|that|it)\b)")
 SENSITIVE = re.compile(
     r"\bperf(ormance)?[- ](cycle|rating|calibration)"
-    r"|\b(my|his|her|their|your) perf(ormance)? review"
-    r"|\b(annual|year[- ]end|mid[- ]year|quarterly|h[12]) (perf(ormance)? )?review"
+    r"|\bperf(ormance)?[- ]review(?!\s+(of|on|for)\s+(the|this|our|a|an)\s+(?!(team|org|group|pod|squad|reports?)\b)\S)"
+    r"|\b(annual|year[- ]end|mid[- ]year|end[- ]of[- ]year|quarterly|h[12]|year) (perf(ormance)? )?review"
     r"|\bperf(ormance)? review (for|of|notes for|notes on) " + NAME +
     r"|" + NAME + r"'s (perf(ormance)?|annual|year[- ]end|mid[- ]year) review"
     r"|self[- ](assessment|evaluation)|review cycle|calibration (meeting|session|committee|notes)"
-    r"|\b(my|his|her|their) promotion\b|promotion (case|packet|cycle|committee|criteria)"
-    r"|promo (packet|case|doc)|not ready for (senior|staff|promotion)"
-    r"|brag doc|\b360 (review|feedback)|peer feedback|\b(meets|exceeds|below) expectations"
-    r"|feedback (for|about|on) (him|her|them)\b"
-    r"|\bcareer (growth|path|ladder|conversation|plan|goals|development|move)|\bmy career\b"
-    r"|\bcompensation (review|band|package|discussion)|\bsalar(y|ies)\b|(?-i:\bPIP\b)"
+    r"|\b(my|his|her|their|your) promotion\b|promotion (case|packet|cycle|committee|criteria|to (senior|staff|lead|principal|manager))"
+    r"|\b(be|get|got|getting|being|was|were) promoted\b(?! to (round|stage|step|staging|prod|production|main|the next|the full))|\bpromoted to (senior|staff|lead|principal|manager|l\d)"
+    r"|\bready (to be promoted|for promotion)|\bup for promotion|promo (packet|case|doc)|not ready for (senior|staff|promotion)"
+    r"|brag doc|\b360[- ](review|feedback|degree)|\b(a|her|his|my|their) 360\b(?![\s-]*(px|deg|°|x\b|ms\b|h\b|\d))"
+    r"|peer feedback|\b(meets|exceeds|below) expectations"
+    r"|feedback (for|about) " + NOT_THING + r"|feedback (to|on) (him|her|them)\b" +
+    r"|\bcareers?\b(?![ -]?(page|site|portal|section|link|footer|header))"
+    r"|\bcompensation\b|\bsalar(y|ies)\b|(?-i:\bPIP\b)"
     r"|performance improvement plan|\blayoffs?\b|\b(fire|terminate|let go of) (him|her|them)\b"
-    r"|\bmy manager\b|skip[- ]level|relationship with " + NAME + r"|\b(my|our|their) relationship\b"
-    r"|office politics|people[- ]pattern|personality"
+    r"|\bmy manager\b|skip[- ]level|relationship with (?!(the|a|an|its|this|that|each|every|other|another|our)\b)"
+    r"|\b(my|our|their) relationship\b|office politics|people[- ]pattern|personality"
     r"|how (do|does|should) (i|we) (approach|handle|deal with|manage|talk to|push back on) " + NAME +
     r"|what does " + NAME + r" think of (me|my)"
-    r"|\b1:1s? (with|prep|notes|agenda)|\b(my|our|weekly|biweekly|next) 1:1s?\b|\bone[- ]on[- ]ones?\b|\b1[- ]on[- ]1s?\b"
+    r"|\b1[:-]1s? (with|prep|notes|agenda|doc)\b|\b(my|our|weekly|biweekly|next|skip) 1[:-]1s?\b|(?:^|/)1-1s?/"
+    r"|\bone[- ]on[- ]ones?\b|\b1[- ]?on[- ]?1s?\b"
     r"|interview (feedback|notes|debrief|loop|panel|scorecard)|\b(no[- ]hire|strong hire|lean (no[- ])?hire)\b"
-    r"|hiring (decision|committee)|\bcandidate " + NAME +
+    r"|hiring (decision|committee)|\bcandidate " + NAME + r"|\bnew hire\b"
     r"|missing deadlines|underdeliver\w*|underperform\w*|\b(low|high)[- ]performer"
+    r"|\b(his|her) (work|attitude|performance|output|behaviou?r|effort|communication|ownership|growth|level)\b"
+    r"|\b(raise|bring) (it|this|that) (up )?with (him|her|them)\b|\b(talk|speak) to (him|her) about\b"
+    r"|\b(he|she|they)('s| is| are| has| have)? (been )?not (been )?good enough\b|\bkeeps (shipping|missing|breaking|dropping)\b"
+    r"|\b(growth|development|improvement) plan\b"
     r"|wiki/people/|\bpeople[- ]notes\b|calibration notes",
     re.I,
 )
@@ -76,74 +98,72 @@ PEOPLE_EVAL = re.compile(
     re.I,
 )
 EVAL_WORDS = (r"output|productivity|performance|impact|velocity|underperform\w*|underdeliver\w*|struggl\w*"
-              r"|attitude|behaviou?r|morale|effort|commitment|reliab\w*|competen\w*|trust\w*|frustrat\w*"
-              r"|deadlines?|rating|promot\w*|talking points")
-# Short first names and common words collide with ordinary text, so they only
-# match capitalized; full names, handles and longer first names match any case.
-NAME_STOPWORDS = {"grant", "chase", "hunter", "faith", "august", "summer", "young", "price",
-                  "brown", "green", "white", "black", "carter", "mason", "parker", "taylor",
-                  "morgan", "jordan", "porter", "walker", "baker", "miller", "cooper", "dean",
-                  "company", "group", "office", "people", "street", "stone", "river", "field"}
-ALLOWLIST_LINE = re.compile(r'^\s*[-*]\s+(\S+)\s+([\w.@-]+)\s+"([^"]+)"')
+              r"|attitude|behaviou?r|morale|commitment|reliab\w*|competen\w*|trust\w*|frustrat\w*"
+              r"|deadlines?|rating|promot\w*|talking points|growth|ownership|good enough")
+ALLOWLIST_LINE = re.compile(r'^\s*[-*]\s+(?:(\S+)\s+)?([a-z][\w.@-]*)\s+"([^"]+)"')
+CANDIDATE_HANDLE = re.compile(r"`([a-z]{2,}(?:-[a-z]{2,}){1,3})`")
 
 
 def allowlist_names(path=None):
-    """Return (any_case, capitalized_only) name lists from the people allowlist."""
+    """Every name in the people allowlist, matched in any case: full names,
+    handles and name parts of listed people, plus candidate handles named at
+    the start of a bullet (before its first " — ")."""
     path = path or os.path.join(WIKI, "wiki/people/allowlist.md")
-    any_case, cap_only = set(), set()
+    names = set()
     try:
         with open(path, encoding="utf-8") as fh:
             lines = fh.readlines()
     except OSError:
-        return [], []
+        return []
     for line in lines:
+        parts = []
         m = ALLOWLIST_LINE.match(line)
-        if not m:
-            continue
-        handle, full = m.group(2), m.group(3).strip()
-        any_case.add(full)
-        if len(handle) > 2:
-            any_case.add(handle)
-        for part in full.split():
-            if len(part) < 3 or part == OWNER:
-                continue
-            if len(part) >= 5 and part.lower() not in NAME_STOPWORDS:
-                any_case.add(part)
-            else:
-                cap_only.add(part)
-    any_case.discard(OWNER)
-    key = lambda n: (-len(n), n)
-    return sorted(any_case, key=key), sorted(cap_only - any_case, key=key)
+        if m:
+            full = re.sub(r"[()]", " ", m.group(3))
+            names.add(" ".join(full.split()))
+            parts = [m.group(2)] + full.split()
+        elif re.match(r"\s*[-*]\s", line):
+            for h in CANDIDATE_HANDLE.findall(line.split(" — ")[0]):
+                names.add(h)
+                first = h.split("-")[0]
+                if len(first) >= 5:
+                    names.add(first)
+        for part in parts:
+            if len(part) >= 3 and part.lower() != OWNER.lower():
+                names.add(part)
+    names = {n for n in names if n.lower() != OWNER.lower()}
+    return sorted(names, key=lambda n: (-len(n), n.lower()))
 
 
-def name_regex(any_case, cap_only):
-    alts = []
-    if any_case:
-        alts.append(r"(?i:" + "|".join(map(re.escape, any_case)) + r")")
-    if cap_only:
-        alts.append(r"(?-i:" + "|".join(map(re.escape, cap_only)) + r")")
-    if not alts:
+def name_regex(names):
+    if not names:
         return None
-    return r"(?<![\w-])(?:" + "|".join(alts) + r")(?![\w-])"
+    return r"(?<![\w-])(?i:" + "|".join(map(re.escape, names)) + r")(?![\w-])"
 
 
-ANY_CASE, CAP_ONLY = allowlist_names()
-NAMES = ANY_CASE + CAP_ONLY
-_NAME_RX = name_regex(ANY_CASE, CAP_ONLY)
+NAMES = allowlist_names()
+_NAME_RX = name_regex(NAMES)
 NAME_ANY = re.compile(_NAME_RX) if _NAME_RX else None
 NAME_EVAL = re.compile(
     _NAME_RX + r"(?:'s)?.{0,80}?\b(?i:" + EVAL_WORDS + r")\b"
     r"|\b(?i:" + EVAL_WORDS + r")\b.{0,40}?" + _NAME_RX
-    + r"|(?i:feedback (?:for|about|on)|review (?:for|of)|1:1 with|prep for) " + _NAME_RX
-    + r"|" + _NAME_RX + r"(?:'s)?.{0,30}?\b(?i:review\w*|calibration|feedback)\b",
+    + r"|(?i:feedback (?:for|about|on|to)|review (?:for|of)|1[:-]1 with|prep for|relationship with|approach|"
+      r"talk to|tell|telling|raise it with|think of) " + _NAME_RX
+    + r"|" + _NAME_RX + r"(?:'s)?.{0,30}?\b(?i:calibration|feedback|1[:-]1|year[- ]?(end )?review|(perf|performance) review)\b",
     re.S,
 ) if _NAME_RX else None
+# Without an allowlist the name rules cannot run. Importers (the locator
+# registry) then get a match for every text, so they drop instead of keep.
+ALLOW_EMPTY = os.environ.get("CAPTURE_ALLOW_EMPTY_ALLOWLIST") == "1"
+_EVERYTHING = re.compile(r"(?s).{0,40}")
 
 
 def sensitive_match(text):
     """First match of any sensitivity rule in text, or None. Checks all of text,
     once as written and once with path separators turned into spaces, so
     `bob-smith-h2-review.md` reads like the words it holds."""
+    if NAME_EVAL is None and not ALLOW_EMPTY:
+        return _EVERYTHING.match(text)
     flat = re.sub(r"[-_/.]+", " ", text)
     for t in (text, flat) if flat != text else (text,):
         for rx in (SENSITIVE, PEOPLE_EVAL, NAME_EVAL):
@@ -517,7 +537,7 @@ def classify(s):
         return "scheduled"
     if "wiki-nightly" in first[1][:400]:
         return "scheduled"
-    if s.skills and s.skills[0] in SKIP_SKILLS:
+    if s.skills and s.skills[0] in SKIP_SKILLS or any(is_people_skill(k) for k in s.skills):
         return "people-or-wiki-skill"
     if first[0] == "skill" and skill_of(first[1]) in SKIP_SKILLS:
         return "people-or-wiki-skill"
@@ -631,14 +651,15 @@ def render_md(digests, skipped, since, until, effective_until, cut):
 def scan_file(path, since, until):
     """Whole-file pass: every event uuid and every human prompt, ignoring the window.
 
-    Also returns the first prompt's kind and whether any event falls in the window.
+    Also returns the first prompt's kind, every skill the session used, and
+    whether any event falls in the window.
     """
-    uuids, prompts, titles = set(), [], []
+    uuids, prompts, titles, skills = set(), [], [], set()
     first_kind, active = None, False
     try:
         fh = open(path, encoding="utf-8", errors="replace")
     except OSError:
-        return uuids, prompts, titles, first_kind, active
+        return uuids, prompts, titles, first_kind, skills, active
     with fh:
         for line in fh:
             mu = UUID_RE.search(line[:400]) or UUID_RE.search(line)
@@ -654,6 +675,13 @@ def scan_file(path, since, until):
                 except ValueError:
                     pass
                 continue
+            if '"Skill"' in line and '"tool_use"' in line:
+                try:
+                    for b in (json.loads(line).get("message") or {}).get("content") or []:
+                        if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name") == "Skill":
+                            skills.add(((b.get("input") or {}).get("skill") or "").split(":")[-1])
+                except (ValueError, AttributeError):
+                    pass
             if not USER_RE.search(line[:400]) or '"tool_result"' in line:
                 continue
             try:
@@ -666,12 +694,14 @@ def scan_file(path, since, until):
                 k, txt = human_prompt(t)
                 if first_kind is None and k != "empty":
                     first_kind = (k, skill_of(txt) if k == "skill" else None)
+                if k == "skill":
+                    skills.add(skill_of(txt) or "")
                 if k in ("human", "session"):
                     prompts.append(txt)
                 elif k == "skill":
                     m = re.search(r"ARGUMENTS:(.*)$", txt, re.S) or re.search(r"<command-args>(.*?)</command-args>", txt, re.S)
                     prompts.append(m.group(1) if m else txt[-1500:])
-    return uuids, prompts, titles, first_kind, active
+    return uuids, prompts, titles, first_kind, skills, active
 
 
 def prompt_hit(prompts, titles):
@@ -710,6 +740,9 @@ def main():
                     help="run without the name filter when the people allowlist is missing or empty")
     ap.add_argument("--check", metavar="FILE", help="check lines about to be written; exit 1 on any hit")
     a = ap.parse_args()
+    global ALLOW_EMPTY
+    if a.allow_empty_allowlist:
+        ALLOW_EMPTY = True
     if a.check:
         sys.exit(check_file(a.check))
     if not a.since:
@@ -752,14 +785,20 @@ def main():
             excluded.add(f)
             skip("bench")
             continue
-        uuids, prompts, titles, first, is_active = scan_file(f, since, until)
+        uuids, prompts, titles, first, skills, is_active = scan_file(f, since, until)
         uuids_of[f] = uuids
         if is_active:
             active.add(f)
-        if first and (first[0] == "scheduled" or first[1] in SKIP_SKILLS):
+        if first and (first[0] == "scheduled" or first[1] in FIRST_SKIP_SKILLS):
             excluded.add(f)
             if is_active:
                 skip("scheduled" if first[0] == "scheduled" else "people-or-wiki-skill")
+            continue
+        if any(is_people_skill(k) for k in skills):
+            excluded.add(f)
+            tainted.add(f)
+            if is_active:
+                skip("people-or-wiki-skill")
             continue
         hit = prompt_hit(prompts, titles)
         if hit:

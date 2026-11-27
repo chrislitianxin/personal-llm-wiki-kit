@@ -17,11 +17,13 @@ The pass reads **digests**, never raw transcripts. `$WIKI/scripts/capture_sessio
 
 ### 1. Window
 
-- When the user passed a `since` value (a date or ISO timestamp), `SINCE` = that value.
-- Otherwise read the last 90 days of `$WIKI/log.md` and find the newest `## [YYYY-MM-DD] capture |` entry. Its line `Capture window: <A> → <B>` gives `SINCE` = B.
-- With neither, `SINCE` = now − 3 days, and the report says "no prior capture found, 3-day floor".
+1. Read the last 90 days of `$WIKI/log.md` and find the newest `## [YYYY-MM-DD] capture |` entry. Its line `Capture window: <A> → <B>` gives the last window end B.
+2. Set `SINCE`:
+   - With B and no `since` argument: `SINCE` = B.
+   - With B and a `since` argument: `SINCE` = the earlier of the two. A run must never start after B, or the sessions between B and its start are never captured.
+   - Without B: `SINCE` = the `since` argument if given, else now − 30 days. The report then says "no prior capture found, 30-day floor; coverage before <SINCE> is unverified".
 
-`UNTIL` = now, as an ISO timestamp with offset (`date -Iseconds`).
+`UNTIL` = now, as an ISO timestamp with offset (`date -Iseconds`). A 30-day window usually passes the budget; the budget cut in step 2 then moves the window end, and later runs catch up.
 
 Done when `SINCE` and `UNTIL` are two literal ISO timestamps you can paste into step 2.
 
@@ -30,7 +32,7 @@ Done when `SINCE` and `UNTIL` are two literal ISO timestamps you can paste into 
 Run, with the two timestamps pasted in:
 
 ```bash
-WIKI_ROOT=$WIKI python3 $WIKI/scripts/capture_sessions.py --since <SINCE> --until <UNTIL> --budget-chars 60000 > /tmp/wiki-capture-digest.md; echo "exit=$?"
+python3 $WIKI/scripts/capture_sessions.py --since <SINCE> --until <UNTIL> --budget-chars 60000 > /tmp/wiki-capture-digest.md; echo "exit=$?"
 ```
 
 It takes about a minute. On a non-zero exit, stop: report the exit code and the script's stderr (2 = transcripts folder missing, 3 = people allowlist missing or empty), and write no log entry, so the next run covers this window.
@@ -69,7 +71,7 @@ Every line you are about to write names no person: no allowlisted name, no handl
 Check: write every bullet, unplaced locator and decision candidate to `/tmp/wiki-capture-lines.md`, then run
 
 ```bash
-WIKI_ROOT=$WIKI python3 $WIKI/scripts/capture_sessions.py --check /tmp/wiki-capture-lines.md; echo "exit=$?"
+python3 $WIKI/scripts/capture_sessions.py --check /tmp/wiki-capture-lines.md; echo "exit=$?"
 ```
 
 Exit 0 is clean. Exit 1 prints each offending line: rewrite or drop it and run the check again. Exit 3 means the allowlist is missing: write nothing and stop, as in step 2.
