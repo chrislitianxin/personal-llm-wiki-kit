@@ -25,6 +25,8 @@ the schema is yours, the Configuration block is what you replace.
 | `scripts/lint.py` | Close-out validator — broken `../sources` links, dangling `[[wikilinks]]`, bad frontmatter enums, index drift, schema-v2 history splits. Wire into every write op (CLAUDE.md "Maintenance hygiene") | `python3 scripts/lint.py` |
 | `scripts/processed_state.py`, `run_tokens.py` | Dedup state file rebuilt from the log, per-run token line. See `docs/upgrades/cost.md` | called by the nightly |
 | `scripts/archive_log.py` | Moves log entries older than 90 days to `log-archive/` | run by hand |
+| `hooks/wiki-readlog/` | Optional PostToolUse hook: logs every wiki path a Claude Code session reads to `state/reads.jsonl`. See [docs/upgrades/readlog.md](docs/upgrades/readlog.md) | installed in `settings.json` |
+| `scripts/read_report.py` | Weekly reads per page and session kind from that log; `--unread` lists pages nobody opened | `python3 scripts/read_report.py` |
 
 ## How the pieces fit
 

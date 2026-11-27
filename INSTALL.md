@@ -211,6 +211,12 @@ subagent tokens per question, so it only runs when typed.
   bad frontmatter enums, and index drift before they accumulate (the skills run this at
   close-out, but it's a cheap manual sanity check too). Exit 0 = clean.
 
+## Optional: read log hook
+
+Logs every wiki path a Claude Code session reads (Read, Grep, Glob, Bash) to
+`$WIKI_ROOT/state/reads.jsonl`, so `scripts/read_report.py` can show which pages are used.
+Paths only, never contents. Needs Go. Setup and findings: [docs/upgrades/readlog.md](docs/upgrades/readlog.md).
+
 ## Optional: slacker followups cron
 
 If you also use the slacker skill (separate from this kit), you can add a
