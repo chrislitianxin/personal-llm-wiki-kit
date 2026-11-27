@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 210" width="960" height="210" role="img" aria-labelledby="t d">
+  <title id="t">wiki-nightly run</title>
+  <desc id="d">One nightly run visits each pass in order: Slack, pull requests, meetings, Claude sessions, source drift, calendar, volatile refresh, the now.md brief, the locator index, and finally the inbox and log.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1020"/><stop offset="1" stop-color="#151a33"/></linearGradient>
+    <linearGradient id="prog" gradientUnits="userSpaceOnUse" x1="70" y1="0" x2="890" y2="0"><stop offset="0" stop-color="#7c8cff"/><stop offset="1" stop-color="#ff9a70"/></linearGradient>
+    <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <style>
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  </style>
+  <rect width="960" height="210" rx="18" fill="url(#bg)"/>
+  <text x="34" y="42" class="mono" font-size="15" font-weight="700" fill="#c9d1ff">wiki-nightly</text>
+  <text x="152" y="42" class="sans" font-size="13" fill="#8b93c7">one weekday run, every pass in order</text>
+  <g class="mono" font-size="12" fill="#8b93c7"><text x="926" y="42" text-anchor="end">04:09 ▸ done
+    <animate attributeName="fill" values="#8b93c7;#8b93c7;#7ee2a8;#7ee2a8;#8b93c7" keyTimes="0;0.72;0.75;0.97;1" dur="12s" repeatCount="indefinite"/></text></g>
+  <line x1="70" y1="112" x2="890" y2="112" stroke="#262d5a" stroke-width="4" stroke-linecap="round"/>
+  <line x1="70" y1="112" x2="890" y2="112" stroke="url(#prog)" stroke-width="4" stroke-linecap="round" stroke-dasharray="820" stroke-dashoffset="820">
+    <animate attributeName="stroke-dashoffset" values="820;0;0;820" keyTimes="0;0.72;0.97;1" dur="12s" repeatCount="indefinite"/>
+  </line>
+  <g>
+    <circle cx="70.0" cy="112" r="13" fill="#141a38" stroke="#3a4380" stroke-width="1.5"/>
+    <circle cx="70.0" cy="112" r="9" fill="#ff9a70" filter="url(#glow)" opacity="0">
+      <animate attributeName="opacity" values="0;0;1;0.45;0.45;0" keyTimes="0;0.0;0.02;0.12;0.97;1" dur="12s" repeatCount="indefinite"/>
+    </circle>
+    <text x="70.0" y="152" text-anchor="middle" class="sans" font-size="13" font-weight="600" fill="#c9d1ff">Slack</text>
+    <text x="70.0" y="170" text-anchor="middle" class="mono" font-size="10.5" fill="#6f78b0">PASS 1</text>
+  </g>
+  <g>
+    <circle cx="161.1" cy="112" r="13" fill="#141a38" stroke="#3a4380" stroke-width="1.5"/>
+    <circle cx="161.1" cy="112" r="9" fill="#ff9a70" filter="url(#glow)" opacity="0">
+      <animate attributeName="opacity" values="0;0;1;0.45;0.45;0" keyTimes="0;0.08;0.1;0.2;0.97;1" dur="12s" repeatCount="indefinite"/>
+    </circle>
+    <text x="161.1" y="152" text-anchor="middle" class="sans" font-size="13" font-weight="600" fill="#c9d1ff">PRs</text>
+    <text x="161.1" y="170" text-anchor="middle" class="mono" font-size="10.5" fill="#6f78b0">PASS 2</text>
+  </g>
+  <g>
+    <circle cx="252.2" cy="112" r="13" fill="#141a38" stroke="#3a4380" stroke-width="1.5"/>
+    <circle cx="252.2" cy="112" r="9" fill="#ff9a70" filter="url(#glow)" opacity="0">
+      <animate attributeName="opacity" values="0;0;1;0.45;0.45;0" keyTimes="0;0.16;0.18;0.28;0.97;1" dur="12s" repeatCount="indefinite"/>
+    </circle>
+    <text x="252.2" y="152" text-anchor="middle" class="sans" font-size="13" font-weight="600" fill="#c9d1ff">Meetings</text>
+    <text x="252.2" y="170" text-anchor="middle" class="mono" font-size="10.5" fill="#6f78b0">PASS 2b</text>
+  </g>
+  <g>
+    <circle cx="343.3" cy="112" r="13" fill="#141a38" stroke="#3a4380" stroke-width="1.5"/>
+    <circle cx="343.3" cy="112" r="9" fill="#ff9a70" filter="url(#glow)" opacity="0">
+      <animate attributeName="opacity" values="0;0;1;0.45;0.45;0" keyTimes="0;0.24;0.26;0.36;0.97;1" dur="12s" repeatCount="indefinite"/>
+    </circle>
+    <text x="343.3" y="152" text-anchor="middle" class="sans" font-size="13" font-weight="600" fill="#c9d1ff">Sessions</text>
+    <text x="343.3" y="170" text-anchor="middle" class="mono" font-size="10.5" fill="#6f78b0">PASS 2c</text>
+  </g>
+  <g>
+    <circle cx="434.4" cy="112" r="13" fill="#141a38" stroke="#3a4380" stroke-width="1.5"/>
+    <circle cx="434.4" cy="112" r="9" fill="#ff9a70" filter="url(#glow)" opacity="0">
+      <animate attributeName="opacity" values="0;0;1;0.45;0.45;0" keyTimes="0;0.32;0.34;0.44;0.97;1" dur="12s" repeatCount="indefinite"/>
+    </circle>
+    <text x="434.4" y="152" text-anchor="middle" class="sans" font-size="13" font-weight="600" fill="#c9d1ff">Drift</text>
+    <text x="434.4" y="170" text-anchor="middle" class="mono" font-size="10.5" fill="#6f78b0">PASS 3</text>
+  </g>
+  <g>
+    <circle cx="525.6" cy="112" r="13" fill="#141a38" stroke="#3a4380" stroke-width="1.5"/>
+    <circle cx="525.6" cy="112" r="9" fill="#ff9a70" filter="url(#glow)" opacity="0">
+      <animate attributeName="opacity" values="0;0;1;0.45;0.45;0" keyTimes="0;0.4;0.42;0.52;0.97;1" dur="12s" repeatCount="indefinite"/>
+    </circle>
+    <text x="525.6" y="152" text-anchor="middle" class="sans" font-size="13" font-weight="600" fill="#c9d1ff">Calendar</text>
+    <text x="525.6" y="170" text-anchor="middle" class="mono" font-size="10.5" fill="#6f78b0">PASS 4</text>
+  </g>
+  <g>
+    <circle cx="616.7" cy="112" r="13" fill="#141a38" stroke="#3a4380" stroke-width="1.5"/>
+    <circle cx="616.7" cy="112" r="9" fill="#ff9a70" filter="url(#glow)" opacity="0">
+      <animate attributeName="opacity" values="0;0;1;0.45;0.45;0" keyTimes="0;0.48;0.5;0.6;0.97;1" dur="12s" repeatCount="indefinite"/>
+    </circle>
+    <text x="616.7" y="152" text-anchor="middle" class="sans" font-size="13" font-weight="600" fill="#c9d1ff">Volatile</text>
+    <text x="616.7" y="170" text-anchor="middle" class="mono" font-size="10.5" fill="#6f78b0">refresh</text>
+  </g>
+  <g>
+    <circle cx="707.8" cy="112" r="13" fill="#141a38" stroke="#3a4380" stroke-width="1.5"/>
+    <circle cx="707.8" cy="112" r="9" fill="#ff9a70" filter="url(#glow)" opacity="0">
+      <animate attributeName="opacity" values="0;0;1;0.45;0.45;0" keyTimes="0;0.56;0.58;0.68;0.97;1" dur="12s" repeatCount="indefinite"/>
+    </circle>
+    <text x="707.8" y="152" text-anchor="middle" class="sans" font-size="13" font-weight="600" fill="#c9d1ff">now.md</text>
+    <text x="707.8" y="170" text-anchor="middle" class="mono" font-size="10.5" fill="#6f78b0">PASS 5</text>
+  </g>
+  <g>
+    <circle cx="798.9" cy="112" r="13" fill="#141a38" stroke="#3a4380" stroke-width="1.5"/>
+    <circle cx="798.9" cy="112" r="9" fill="#ff9a70" filter="url(#glow)" opacity="0">
+      <animate attributeName="opacity" values="0;0;1;0.45;0.45;0" keyTimes="0;0.64;0.66;0.76;0.97;1" dur="12s" repeatCount="indefinite"/>
+    </circle>
+    <text x="798.9" y="152" text-anchor="middle" class="sans" font-size="13" font-weight="600" fill="#c9d1ff">Locators</text>
+    <text x="798.9" y="170" text-anchor="middle" class="mono" font-size="10.5" fill="#6f78b0">PASS 6</text>
+  </g>
+  <g>
+    <circle cx="890.0" cy="112" r="13" fill="#141a38" stroke="#3a4380" stroke-width="1.5"/>
+    <circle cx="890.0" cy="112" r="9" fill="#7ee2a8" filter="url(#glow)" opacity="0">
+      <animate attributeName="opacity" values="0;0;1;0.45;0.45;0" keyTimes="0;0.72;0.74;0.84;0.97;1" dur="12s" repeatCount="indefinite"/>
+    </circle>
+    <text x="890.0" y="152" text-anchor="middle" class="sans" font-size="13" font-weight="600" fill="#c9d1ff">Inbox</text>
+    <text x="890.0" y="170" text-anchor="middle" class="mono" font-size="10.5" fill="#6f78b0">+ log</text>
+  </g>
+  <path d="M885.5,112 l3.5,3.5 l6,-7" fill="none" stroke="#0b1020" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0">
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.72;0.74;0.97;1" dur="12s" repeatCount="indefinite"/>
+  </path>
+  <circle cx="70" cy="112" r="6" fill="#ffffff" filter="url(#glow)">
+    <animate attributeName="cx" values="70;890;890;70" keyTimes="0;0.72;0.97;1" dur="12s" repeatCount="indefinite"/>
+    <animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.72;0.77;1" dur="12s" repeatCount="indefinite"/>
+  </circle>
+</svg>
