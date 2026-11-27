@@ -134,8 +134,14 @@ PASS 4 — Calendar lookahead (per ADR-006):
 
 MAINTAIN THE INDEX: for every page you CREATE or materially change this run, make sure it has (a) an entry in `index.md` under its category with a one-line gloss, and (b) a one-line `>` meta-description blockquote directly under its H1 (per the CLAUDE.md conventions). New decision and people pages MUST be added to `index.md`. wiki-query reads index.md first, so a page missing from it is rarely found.
 
+VOLATILE REFRESH (after MAINTAIN THE INDEX, before PASS 5):
+  - Run `python3 <WIKI_ROOT>/scripts/check_volatile.py --all <pages>` on every project page you changed this run (about 10 s; all GitHub calls stop within 60 s).
+  - Act only on output lines that contain `claimed ... now:`. For each one that sits in a current-state block (Status, Open questions), rewrite the claim to GitHub's state and end the sentence with `(as of <today>)`. Do not edit dated history entries; they record what was true on their date. Never edit a line printed as `unchecked`.
+  - Exit 0: nothing to do. Exit 1: apply the rule above; if `unchecked` lines were printed too, add "volatile refresh partial" to the log entry. Exit 3 (GitHub gave no usable answer for some claims, none found stale) or exit 2 (the script failed): edit nothing and add "volatile refresh skipped (exit N)" to the log entry. Never let this step block the run.
+
 PASS 5 — Regenerate now.md (the priority brief):
   - Run the **Brief workflow** defined in <WIKI_ROOT>/CLAUDE.md ("### Brief").
+  - After writing now.md, run `python3 <WIKI_ROOT>/scripts/check_volatile.py --all <WIKI_ROOT>/now.md`. Exit 1: correct each PR/CI claim it prints with `now:`. Exit 0, 2 or 3: leave now.md as written. This check never blocks the run.
   - Run it AFTER passes 1–2b and MAINTAIN THE INDEX, so it uses the freshly updated project Status sections, decisions and inbox Watch items.
   - This is the `nightly` caller, so regenerate UNCONDITIONALLY and skip the on-read freshness check. Anchor on the existing now.md (or the newest wiki/meta/priorities-*.md), fold in this run's changes, and re-rank (explicit focus and staffing signals, then dependency weight, then recency; do NOT filter on `owner:` alone). Overwrite <WIKI_ROOT>/now.md with refreshed frontmatter: `generated:` = now, `inputs_as_of:` = today, `contributing_pages:` = the pages used.
   - APPEND a separate log entry, `## [YYYY-MM-DD] brief | regenerated (nightly), top=<slug>`, in addition to the distill entry below.

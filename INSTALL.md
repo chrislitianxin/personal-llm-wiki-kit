@@ -81,6 +81,16 @@ cp scripts/build_locators.py "$WIKI_ROOT/scripts/"
 python3 "$WIKI_ROOT/scripts/build_locators.py"   # first run parses session transcripts 40 s at a time
 ```
 
+Copy the volatile-facts checker too, and fill in its repo config (your GitHub
+owner, the aliases you write before `#N`, and optional number ranges for bare `#N`).
+wiki-query and the nightly call it at `$WIKI_ROOT/scripts/check_volatile.py`:
+
+```bash
+cp scripts/check_volatile.py "$WIKI_ROOT/scripts/"
+cp scripts/volatile_repos.example.json "$WIKI_ROOT/scripts/volatile_repos.json"
+$EDITOR "$WIKI_ROOT/scripts/volatile_repos.json"
+```
+
 > **Note on `<WIKI_ROOT>` / `<DOCS_ROOT>` in the template:** the Layout
 > diagram and a few documentation references use these as *abstract names*
 > for the paths, not literal placeholders to substitute. Leave them as

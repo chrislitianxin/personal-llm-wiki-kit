@@ -417,6 +417,27 @@ Walk the wiki and report:
 
 Report; don't auto-fix. Let the user decide.
 
+## Volatile facts
+
+PR state (open, draft, merged, closed, approved, review required), CI state (red, green),
+merge conflicts, feature-gate on/off, rollout % and ticket status go stale within days.
+In one backtest, 67% of open/draft/red/conflicting PR claims older than a day no longer
+matched GitHub; merged/closed/approved/green claims matched in 99% of cases.
+
+- Write PR refs as `repo#N` or a link to the `sources/prs/` snapshot. A bare `#N` takes the
+  repo named nearest before it in the sentence (a `repo#N` ref or a repo word); with none,
+  the number ranges in `scripts/volatile_repos.json` decide. Write the repo when it matters.
+- In a current-state block (Status, `now.md`, Open questions), date volatile claims: an
+  `As of YYYY-MM-DD.` line opening the section, or `(as of YYYY-MM-DD)` at the end of the
+  sentence. Dated history entries are already dated. Leave them.
+- Before stating a PR or CI fact from a page as current, run
+  `python3 <WIKI_ROOT>/scripts/check_volatile.py --all <page>`. It prints claims GitHub now contradicts,
+  then claims it could not check. Exit 0 clean, 1 stale found, 2 script or input error
+  (nothing checked), 3 GitHub unreachable or some claims unchecked (say those facts are
+  unverified).
+- Gate on/off and rollout % usually live in a runtime flag service, not in repo config.
+  The script cannot check them. State them with their as-of date and say they are unverified.
+
 ## Naming and linking
 
 - Page slugs are lowercase kebab-case. Match the existing `docs/<folder>` name

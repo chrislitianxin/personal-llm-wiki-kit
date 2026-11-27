@@ -1,0 +1,101 @@
+// prior repros: all sentences TRUE for the given live state
+api#12 is not merged yet. || {"*": live()}
+api#12 will be merged tomorrow. || {"*": live()}
+api#12 will merge after web#7000 lands. || {"*": live()}
+Waiting until api#12 merges. || {"*": live()}
+api#12 has no conflicts. || {"*": live(mg="MERGEABLE")}
+api#12: conflicts resolved. || {"*": live(mg="MERGEABLE")}
+api#12 conflicts were resolved yesterday. || {"*": live(mg="MERGEABLE")}
+api#12 is no longer red. || {"*": live(ci="SUCCESS")}
+api#12 is not approved yet. || {"*": live(rd="REVIEW_REQUIRED")}
+api#12 and web#7000 are open; web#7000 is red. || {"api-service#12": live(ci="SUCCESS"), "web#7000": live(ci="FAILURE")}
+api#12 is open and web#7000 were merged, while api#12 is green. || {"api-service#12": live(), "web#7000": live(state="MERGED")}
+web#7000 merged; api#12 were still open and red. || {"api-service#12": live(ci="FAILURE"), "web#7000": live(state="MERGED")}
+api#12 is conflicting. || {"*": live(mg="UNKNOWN")}
+api#12 is approved. || {"*": live(rd=None)}
+web#999999 is draft. || {"*": None}
+#12 is merged. || {"*": None}
+// new phrasings; each sentence TRUE for the live state given
+api#12 is open, web#7000 and web#7001 were merged. || {"api-service#12": live(), "web#7000": live(state="MERGED"), "web#7001": live(state="MERGED")}
+api#12 is still open while web#7000 and web#7001 are merged. || {"api-service#12": live(), "web#7000": live(state="MERGED"), "web#7001": live(state="MERGED")}
+Both api#12 and web#7000 merged, api#13 is still open. || {"api-service#12": live(state="MERGED"), "web#7000": live(state="MERGED"), "api-service#13": live()}
+api#13 is still open, but both api#12 and web#7000 merged. || {"api-service#12": live(state="MERGED"), "web#7000": live(state="MERGED"), "api-service#13": live()}
+api#12 merges the two handlers into one. || {"*": live()}
+api#12 merges cleanly into staging. || {"*": live()}
+web#7000 merges the legacy and new config loaders. || {"*": live()}
+api#12: CI red → green after a retry. || {"*": live(ci="SUCCESS")}
+api#12: draft → ready for review. || {"*": live()}
+api#12 went from draft to ready on 11-20. || {"*": live()}
+api#12 (draft until yesterday) is now ready. || {"*": live()}
+api#12 had conflicts after web#7000 landed; rebased since. || {"api-service#12": live(), "web#7000": live(state="MERGED")}
+api#12 had conflicts, now clean. || {"*": live()}
+The conflict in api#12 was fixed by a rebase. || {"*": live()}
+api#12 conflicts with web#7000 on the schema. || {"api-service#12": live(), "web#7000": live()}
+api#12 was approved, then Alice requested changes. || {"*": live(rd="CHANGES_REQUESTED")}
+api#12 was approved before the force-push dismissed it. || {"*": live(rd="REVIEW_REQUIRED")}
+api#12 is green except for a flaky e2e. || {"*": live(ci="FAILURE")}
+api#12 went red, then green. || {"*": live(ci="SUCCESS")}
+CI on api#12 was red yesterday and is green now. || {"*": live(ci="SUCCESS")}
+api#12 is red again after being green this morning. || {"*": live(ci="FAILURE")}
+api#12 is open (was a draft). || {"*": live()}
+api#12 is open; was draft until Monday. || {"*": live()}
+api#12 got un-drafted. || {"*": live()}
+api#12 is out of draft. || {"*": live()}
+api#12 is ready (no longer draft). || {"*": live()}
+api#12 is no longer conflicting. || {"*": live()}
+api#12 no longer has conflicts. || {"*": live()}
+api#12 has zero conflicts. || {"*": live()}
+api#12 is conflict-free. || {"*": live()}
+api#12 has no merge conflicts now. || {"*": live()}
+api#12 conflicts are gone. || {"*": live()}
+Resolved the conflicts on api#12. || {"*": live()}
+api#12: rebased, conflicts cleared. || {"*": live()}
+api#12 is not yet approved. || {"*": live()}
+api#12 still needs to be approved. || {"*": live()}
+api#12 isn't red anymore. || {"*": live()}
+api#12 stopped failing CI. || {"*": live(ci="SUCCESS")}
+api#12 is unblocked: CI no longer failing. || {"*": live(ci="SUCCESS")}
+api#12 shall be merged Friday. || {"*": live()}
+api#12 is going to be merged Friday. || {"*": live()}
+api#12 is about to merge. || {"*": live()}
+api#12 is scheduled to be merged Friday. || {"*": live()}
+api#12 gets merged once QA signs off. || {"*": live()}
+api#12 is expected to be merged next week. || {"*": live()}
+Plan: api#12 merged by Friday. || {"*": live()}
+api#12 is open and approved; the merge is blocked on QA. || {"*": live(rd="APPROVED")}
+api#12 is approved and merged into the release branch. || {"*": live(rd="APPROVED")}
+api#12 is open; web#7000, which it depends on, is merged. || {"api-service#12": live(), "web#7000": live(state="MERGED")}
+api#12 is open and depends on web#7000 (merged). || {"api-service#12": live(), "web#7000": live(state="MERGED")}
+api#12 is open, blocked on web#7000 being merged. || {"api-service#12": live(), "web#7000": live()}
+api#12 stays open after web#7000 merged. || {"api-service#12": live(), "web#7000": live(state="MERGED")}
+api#12 reverts web#7000, which merged last week. || {"api-service#12": live(), "web#7000": live(state="MERGED")}
+api#12 supersedes api#11 (closed). || {"api-service#12": live(), "api-service#11": live(state="CLOSED")}
+api#11 was closed in favour of api#12, which is open. || {"api-service#12": live(), "api-service#11": live(state="CLOSED")}
+api#12 replaces the closed api#11. || {"api-service#12": live(), "api-service#11": live(state="CLOSED")}
+api#12 is open; api#11 merged. || {"api-service#12": live(), "api-service#11": live(state="MERGED")}
+api#11 merged and api#12 is open. || {"api-service#12": live(), "api-service#11": live(state="MERGED")}
+api#11 merged, api#12 is open. || {"api-service#12": live(), "api-service#11": live(state="MERGED")}
+api#11 (merged) and api#12 (open). || {"api-service#12": live(), "api-service#11": live(state="MERGED")}
+api#11/api#12: first merged, second still open. || {"api-service#12": live(), "api-service#11": live(state="MERGED")}
+api#12 waits on review; web#7000 merged. || {"api-service#12": live(), "web#7000": live(state="MERGED")}
+api#11 merged, api#12 is open; CI is red. || {"api-service#11": live(state="MERGED"), "api-service#12": live(ci="FAILURE")}
+api#11 merged. api#12 is open. All checks are red on it. || {"api-service#11": live(state="MERGED"), "api-service#12": live(ci="FAILURE")}
+api#11 merged and api#12 is open; it is red. || {"api-service#11": live(state="MERGED"), "api-service#12": live(ci="FAILURE")}
+api#11 and api#12 are open; api#11 is a draft. || {"api-service#11": live(draft=True), "api-service#12": live()}
+api#12 is approved; web#7000 still awaits review. || {"api-service#12": live(rd="APPROVED"), "web#7000": live()}
+api#12 is open, green and approved, unlike web#7000 which is red. || {"api-service#12": live(rd="APPROVED"), "web#7000": live(ci="FAILURE")}
+web#7000 is red, api#12 is green. || {"api-service#12": live(), "web#7000": live(ci="FAILURE")}
+api#12 is green but web#7000 is red. || {"api-service#12": live(), "web#7000": live(ci="FAILURE")}
+web is red on web#7000; api#12 green. || {"api-service#12": live(), "web#7000": live(ci="FAILURE")}
+api#12 is green; the web PR web#7000 is red. || {"api-service#12": live(), "web#7000": live(ci="FAILURE")}
+api#12 (green) unblocks web#7000 (red). || {"api-service#12": live(), "web#7000": live(ci="FAILURE")}
+api#12 is open and green — web#7000 is red. || {"api-service#12": live(), "web#7000": live(ci="FAILURE")}
+api#12 is open and approved (web#7000 is the follow-up). || {"api-service#12": live(rd="APPROVED"), "web#7000": live()}
+api#12 is open and approved; web#7000 is the follow-up. || {"api-service#12": live(rd="APPROVED"), "web#7000": live()}
+api#12 is approved — web#7000 next. || {"api-service#12": live(rd="APPROVED"), "web#7000": live()}
+api#12 has been approved and is waiting for web#7000. || {"api-service#12": live(rd="APPROVED"), "web#7000": live()}
+api#12 is still a draft pending web#7000. || {"api-service#12": live(draft=True), "web#7000": live()}
+api#12 is open and conflicting with staging after web#7000. || {"api-service#12": live(mg="CONFLICTING"), "web#7000": live(state="MERGED")}
+api#12 went green after web#7000 landed. || {"api-service#12": live(), "web#7000": live(state="MERGED")}
+api#12 is merged and unblocks web#7000. || {"api-service#12": live(state="MERGED"), "web#7000": live()}
+api#12 is red because of web#7000. || {"api-service#12": live(ci="FAILURE"), "web#7000": live(state="MERGED")}
