@@ -58,13 +58,35 @@ def load_config():
     try:
         with open(path, encoding="utf-8") as f:
             cfg = json.load(f)
-        owner = cfg["owner"]
-    except (OSError, ValueError, KeyError, TypeError) as e:
+    except (OSError, ValueError) as e:
         return "", {}, [], [], f"cannot read config {path}: {e!r}"
+    problem = _config_problem(cfg)
+    if problem:
+        return "", {}, [], [], f"bad config {path}: {problem}"
     aliases = dict(cfg.get("aliases") or {})
     for repo in list(aliases.values()):
         aliases.setdefault(repo, repo)
-    return owner, aliases, cfg.get("scope_words") or [], cfg.get("bare_ranges") or [], None
+    return cfg["owner"], aliases, cfg.get("scope_words") or [], cfg.get("bare_ranges") or [], None
+
+
+def _config_problem(cfg):
+    if not isinstance(cfg, dict):
+        return "top level must be an object"
+    if not isinstance(cfg.get("owner"), str) or not cfg["owner"]:
+        return '"owner" must be a non-empty string'
+    aliases = cfg.get("aliases") or {}
+    if not isinstance(aliases, dict) or not all(isinstance(k, str) and isinstance(v, str) and v for k, v in aliases.items()):
+        return '"aliases" must map strings to repo names'
+    words = cfg.get("scope_words") or []
+    if not isinstance(words, list) or not all(isinstance(w, str) and w for w in words):
+        return '"scope_words" must be a list of strings'
+    ranges = cfg.get("bare_ranges") or []
+    ok = isinstance(ranges, list) and all(
+        isinstance(r, list) and len(r) == 3 and isinstance(r[0], int) and isinstance(r[1], int) and isinstance(r[2], str)
+        for r in ranges)
+    if not ok:
+        return '"bare_ranges" must be a list of [low, high, "repo"]'
+    return None
 
 
 OWNER, REPO_ALIASES, SCOPE_WORDS, BARE_RANGES, CONFIG_ERROR = load_config()
@@ -91,7 +113,11 @@ RE_REPO_AFTER = re.compile(r"\s+(" + _alt(SCOPE_WORDS) + r")(?![\w#/-])")
 RE_REPO_NAME = re.compile(r"(?<![\w/#-])(" + _alt(REPO_ALIASES) + r")\b(?![#/-])")
 RE_CHAIN_TIGHT = r"\s*(?:,|,?\s*and|/|\+|&)\s*"
 RE_CHAIN = RE_CHAIN_TIGHT + r"|\s*\([^()]*\)\s*(?:,?\s*and|/|\+|&)\s*"
-RE_BACKREF = re.compile(r"^\W*(?:all|both|every|each|none|neither|they|the (?:last|first|other|rest)\b)", re.I)
+# A list before "are"/"were" may name each item: "api#1 and prod plumbing web#2 are".
+RE_LIST_CHAIN = r"(?:\s*\([^()]*\))?\s*(?:,|,?\s*and|/|\+|&)(?:\s+[a-z][\w-]*){0,3}\s*"
+RE_BACKREF = re.compile(r"^\W*(?:all(?! checks)|both|every|each|none|neither|they|the (?:last|first|other|rest)\b)", re.I)
+# "api#12 is open. All checks are red on it." -> the previous sentence's refs only.
+RE_INHERIT_SENTENCE = re.compile(r"^\W*(?:all checks|checks|CI|it|its)\b", re.I)
 # A clause with no ref of its own inherits the refs before it only when it
 # opens with one of these ("CI is red on both"), or names a repo ("web red").
 RE_INHERIT = re.compile(r"^\W*(?:CI|checks?|Buildkite|builds?|tests?|lint|it|they|both|all|each|every|"
@@ -104,7 +130,7 @@ RE_RANGE_TAIL = re.compile(r"\d[–-]#?(\d{3,6})\b")
 
 # Claim vocabulary. Order matters only for display.
 STATE_PATTERNS = [
-    ("merged",      re.compile(r"(?<!un)(?<!auto-)(?<!never-)(?<!never )\bmerg(?:ed|es)\b(?! with (?:its )?base)", re.I)),
+    ("merged",      re.compile(r"(?<!un)(?<!auto-)(?<!never-)(?<!never )\bmerged\b(?! with (?:its )?base)", re.I)),
     ("closed",      re.compile(r"(?:\(|\b(?:is|are|was|were|been|got|now|PRs?|and|drafts?)\s+|[,;]\s*)closed\b(?!\s+(?:beta|loop|alpha))"
                                r"|\bclosed\s+(?:the|its|both|all|his|her|their|unmerged|without|as|in favou?r|\d)"
                                r"|(?<=\d)\s+closed\b", re.I)),
@@ -119,20 +145,33 @@ STATE_PATTERNS = [
 ]
 TERMINAL = {"merged", "closed"}
 NEEDS_PASS2 = {"approved", "no-review", "ci-red", "ci-green", "conflicting"}
-UNCHECKED = {"unchecked": True}
+class _Unchecked:
+    """No usable answer from GitHub for this PR. Not a dict, so it never reads as live values."""
+    def __repr__(self):
+        return "UNCHECKED"
+
+
+UNCHECKED = _Unchecked()
+# Claim words that describe the same field; only the one written last in a
+# clause counts ("CI red -> green", "went red, then green").
+EXCLUSIVE = [{"ci-red", "ci-green"}, {"approved", "no-review"}]
 
 # Words in the 30 characters before a claim word (cut at the last , ; : ( )
 # that negate it, make it future or conditional, or say it was resolved.
 RE_NEG_BEFORE = re.compile(
-    r"\b(?:not|no|never|without|until|unless|once|if|when|whether|will|would|should|could|can|"
-    r"may|might|yet to|pending|to be|resolv\w*|fix\w*|rebas\w*|before)\b|n't\b", re.I)
-RE_PAST_BEFORE = re.compile(r"\b(?:was|were|had been|used to be)\s+(?:still\s+)?$", re.I)
+    r"\b(?:not|no|zero|never|without|until|unless|once|if|when|whether|will|would|should|could|can|"
+    r"shall|may|might|yet to|pending|to be|being|gets?|getting|stopped|resolv\w*|fix\w*|rebas\w*|"
+    r"before|plan(?:ned)?|expected|due)\b|n't\b", re.I)
+RE_PAST_BEFORE = re.compile(r"\b(?:was|were|had|had been|has had|used to be)\s+(?:still\s+)?$", re.I)
+RE_QUALIFIED_AFTER = re.compile(r"^\s*(?:\(?\s*)?(?:until|till|except|but|apart from|other than|by\s+(?:mon|tue|wed|thu|fri|sat|sun|eod|end|next|tomorrow|\d))", re.I)
+RE_LATER_REVERSAL = re.compile(r"\b(?:requested changes|changes requested|dismiss\w*|re-?requested|reverted)\b", re.I)
+RE_MERGED_INTO_OTHER = re.compile(r"^\s+into\s+(?!(?:the\s+)?(?:main|master|staging|trunk|base|default)\b)", re.I)
 RE_ARTICLE_BEFORE = re.compile(r"\b(?:a|an|the)\s+$", re.I)
 RE_COPULA_ARTICLE = re.compile(r"\b(?:is|are|still|remains?|stays?|now)\s+(?:a|an|the)\s+$", re.I)
 RE_RESOLVED_AFTER = re.compile(r"^\W{0,3}(?:\w+\s+){0,2}(?:resolved|fixed|cleared|gone|addressed)\b", re.I)
 RE_FUTURE_AFTER = re.compile(r"^\s+(?:yet|once|when|if|after|until|as soon)\b", re.I)
 RE_YET_AFTER = re.compile(r"^\s+yet\b", re.I)
-RE_EARLIER_AFTER = re.compile(r"^\s+(?:yesterday|earlier|last\s+\w+|before)\b", re.I)
+RE_EARLIER_AFTER = re.compile(r"^\s+(?:yesterday|earlier|last\s+\w+|before|this morning|then)\b", re.I)
 RE_NOUN_AFTER = re.compile(r"^\s+([a-z][a-z-]*)")
 NOUN_OK = {"and", "or", "but", "so", "on", "in", "at", "by", "for", "with", "since", "until", "after",
            "because", "now", "yet", "still", "again", "today", "and", "pr", "prs", "of", "from", "as"}
@@ -236,7 +275,7 @@ def refs_in(sentence):
             inferred = not any(p == pos for p, _ in explicit)
             near_nums = [k[1] for k, (p, _) in found.items() if p == pos]
             if ranged and ranged != repo and near_nums and not (n / 3 <= near_nums[0] <= n * 3):
-                # "api#12000, web#13000, #3364": a number far outside the named
+                # "api#12000, web#13000, #300": a number far outside the named
                 # repo's range belongs to the repo bare_ranges gives it.
                 repo, inferred = ranged, True
         else:
@@ -276,7 +315,7 @@ def _nearest(sentence, spans, m):
                 return 10 ** 5 + m.start() - end
             return m.start() - end
         gap = sentence[m.end():start]
-        return 3 * (start - m.end()) if "," not in gap else 10 ** 6
+        return 3 * (start - m.end()) if not re.search(r"[,(—–]| - ", gap) else 10 ** 6
     i = min(range(len(spans)), key=lambda j: dist(spans[j]))
     if dist(spans[i]) >= 10 ** 6:
         return []
@@ -309,9 +348,16 @@ def _suppressed(sentence, name, m, spans):
         return True
     if name == "conflicting" and RE_RESOLVED_AFTER.match(after[:30]):
         return True
-    if name == "merged" and (RE_YET_AFTER.match(after) or (m.group().lower() == "merges" and RE_FUTURE_AFTER.match(after))):
+    if name == "merged" and (RE_YET_AFTER.match(after) or RE_FUTURE_AFTER.match(after) or RE_MERGED_INTO_OTHER.match(after)):
         return True
-    if name == "ci-red" and RE_EARLIER_AFTER.match(after):
+    if name not in TERMINAL and (RE_EARLIER_AFTER.match(after) or RE_QUALIFIED_AFTER.match(after)):
+        return True
+    if name == "merged" and RE_QUALIFIED_AFTER.match(after):
+        return True
+    if name == "approved" and RE_LATER_REVERSAL.search(after):
+        return True
+    if name == "conflicting" and re.match(r"\s+with\s+(?:[a-z][a-z0-9-]*)?#\d", after):
+        # A conflict with another PR is not this PR's mergeable state.
         return True
     if name == "closed" and re.match(r"\s+(?:the|a|an|its|his|her|their)\b", after) \
             and not any(sp[2] > m.end() for sp in spans):
@@ -323,14 +369,15 @@ def _suppressed(sentence, name, m, spans):
     return False
 
 
-def assign_states(sentence, refs):
+def assign_states(sentence, refs, group_all=False):
     """Map each ref to the claim words that apply to it.
 
     In order: a word inside "(...)" right after a ref belongs to that ref;
     a repo named just before the word ("web is red") scopes it to that repo;
     "are"/"were" right after a list of refs, or "the PRs are" before them,
-    gives it to the whole list; a sentence with "both" gives it to every ref;
-    otherwise it goes to the nearest ref (see _nearest).
+    gives it to that list; group_all gives it to every ref (a clause that
+    inherits refs from the clause before); otherwise it goes to the nearest
+    ref (see _nearest). Of two words for the same field, the later one wins.
     """
     out = {(r, n): set() for r, n, _, _ in refs}
     if not refs:
@@ -339,7 +386,7 @@ def assign_states(sentence, refs):
     for r, n, pos, _ in refs:
         k = sentence.find(str(n), pos)
         spans.append((r, n, pos, (k + len(str(n))) if k >= 0 else pos))
-    group = bool(re.search(r"\bboth\b", sentence, re.I))
+    last_pos = {}
     for name, rx in STATE_PATTERNS:
         for m in rx.finditer(sentence):
             if _suppressed(sentence, name, m, spans):
@@ -363,17 +410,29 @@ def assign_states(sentence, refs):
             if targets is None:
                 prior = [sp for sp in spans if sp[3] <= m.start()]
                 gap = sentence[prior[-1][3]:m.start()] if prior else ""
-                if RE_PLURAL_VERB.match(gap) or (not prior and RE_PLURAL_SUBJECT.search(sentence[:m.start()])):
-                    # "api#1 and web#2 (...) are open" / "the two PRs are open: api#1, web#2"
-                    group_refs = prior if prior else spans
+                if prior and RE_PLURAL_VERB.match(gap):
+                    # "api#1 and web#2 (...) are open": the list right before the verb.
+                    j = len(prior) - 1
+                    group_refs = [prior[j]]
+                    while j > 0 and re.fullmatch(RE_LIST_CHAIN, sentence[prior[j - 1][3]:prior[j][2]]):
+                        j -= 1
+                        group_refs.append(prior[j])
                     targets = [(r, n) for r, n, _, _ in group_refs]
-            if targets is None and group:
+                elif not prior and RE_PLURAL_SUBJECT.search(sentence[:m.start()]):
+                    # "the two PRs are open: api#1, web#2"
+                    targets = [(r, n) for r, n, _, _ in spans]
+            if targets is None and group_all:
                 targets = [(r, n) for r, n, _, _ in spans]
             if targets is None:
                 targets = _nearest(sentence, spans, m)
             for t in targets:
                 out[t].add(name)
+                last_pos[(t, name)] = max(last_pos.get((t, name), -1), m.start())
     for t in out:
+        for pair in EXCLUSIVE:
+            both = out[t] & pair
+            if len(both) == 2:
+                out[t] -= {min(both, key=lambda w: last_pos[(t, w)])}
         if out[t] & TERMINAL:
             out[t] &= TERMINAL
     return out
@@ -410,7 +469,7 @@ def extract(path, text, fallback_date, skip_lines=0):
             line_date, basis = section_asof, "section-as-of"
         else:
             line_date, basis = fallback_date, "page-updated"
-        line_refs = []
+        line_refs, last_sent_refs = [], []
         for sent, clauses in split_sentences(flatten_links(line)):
             am = RE_ASOF.search(sent)
             inline = valid_date(am.group(1)) if am else None
@@ -420,6 +479,8 @@ def extract(path, text, fallback_date, skip_lines=0):
             # earlier on the same line.
             merged_states = {}
             prev_refs = line_refs if RE_BACKREF.match(sent) else []
+            if not prev_refs and last_sent_refs and RE_INHERIT_SENTENCE.match(sent):
+                prev_refs = last_sent_refs
             for clause in clauses:
                 refs = refs_in(clause)
                 if RE_CONDITIONAL_CLAUSE.match(clause):
@@ -438,13 +499,17 @@ def extract(path, text, fallback_date, skip_lines=0):
                     refs = [x for x in prev_refs if not named or x[0] in named]
                     if not refs:
                         continue
-                    states = assign_states(clause + " both", refs)
+                    if re.search(r"\b(?:it|its)\b", clause, re.I):
+                        refs = refs[-1:]
+                    states = assign_states(clause, refs, group_all=True)
                 else:
                     continue
                 for r, n, _, inf in refs:
                     cur = merged_states.setdefault((r, n, inf), set())
                     cur |= states.get((r, n), set())
-            line_refs = line_refs + [x for c in clauses for x in refs_in(c)]
+            own = [x for c in clauses for x in refs_in(c)]
+            line_refs = line_refs + own
+            last_sent_refs = own or last_sent_refs
             for (repo, num, inferred), st in merged_states.items():
                 if st & TERMINAL:
                     st = st & TERMINAL
@@ -466,8 +531,7 @@ def extract_snapshot(path, fields):
         return None
     repo = REPO_ALIASES.get(fields.get("repo"), fields.get("repo"))
     if not repo or not fields.get("number", "").isdigit():
-        print(f"skip {path}: PR snapshot without repo: or number:", file=sys.stderr)
-        return []
+        raise InputError(f"{path}: PR snapshot without repo: or number:")
     state = fields.get("state", "").lower()
     claims = {"merged"} if "merged" in state else {"closed"} if "closed" in state else {"open"}
     if "draft" in state or fields.get("draft") == "true":
@@ -590,7 +654,9 @@ def verdict(claims, live, inferred=False):
     if live is UNCHECKED:
         return [], list(claims)
     if live is None:
-        return ([], list(claims)) if inferred else (["not-found"], [])
+        # NOT_FOUND from pullRequest(): the number may be an issue, or the
+        # repo guess may be wrong. Neither says the claim is stale.
+        return [], list(claims)
     st, bad, unknown = live["state"], [], []
     for c in claims:
         if c == "merged":
@@ -639,7 +705,7 @@ def verdict(claims, live, inferred=False):
 
 def describe(live):
     if live is None:
-        return "not found"
+        return "no PR with this number (issue, or wrong repo)"
     if live is UNCHECKED:
         return "no answer from GitHub"
     if live["state"] == "MERGED":
@@ -667,6 +733,10 @@ def latest_only(claims):
         if k not in best or (c["as_of"] or "") > (best[k]["as_of"] or ""):
             best[k] = c
     return list(best.values())
+
+
+class InputError(Exception):
+    pass
 
 
 class _Parser(argparse.ArgumentParser):
@@ -703,7 +773,11 @@ def run(argv=None):
             print(f"check_volatile: cannot read {p}: {e}", file=sys.stderr)
             return EXIT_ERROR
         fields, fm_lines = parse_frontmatter(text)
-        snap = extract_snapshot(p, fields)
+        try:
+            snap = extract_snapshot(p, fields)
+        except InputError as e:
+            print(f"check_volatile: {e}", file=sys.stderr)
+            return EXIT_ERROR
         claims.extend(snap if snap is not None else extract(p, text, frontmatter_date(fields), fm_lines))
     if not args.all and not args.json:
         claims = latest_only(claims)

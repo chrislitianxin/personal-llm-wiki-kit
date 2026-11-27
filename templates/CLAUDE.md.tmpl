@@ -429,7 +429,7 @@ matched GitHub; merged/closed/approved/green claims matched in 99% of cases.
   `As of YYYY-MM-DD.` line opening the section, or `(as of YYYY-MM-DD)` at the end of the
   sentence. Dated history entries are already dated. Leave them.
 - Before stating a PR or CI fact from a page as current, run
-  `python3 scripts/check_volatile.py <page>`. It prints claims GitHub now contradicts,
+  `python3 <WIKI_ROOT>/scripts/check_volatile.py --all <page>`. It prints claims GitHub now contradicts,
   then claims it could not check. Exit 0 clean, 1 stale found, 2 script or input error
   (nothing checked), 3 GitHub unreachable or some claims unchecked (say those facts are
   unverified).

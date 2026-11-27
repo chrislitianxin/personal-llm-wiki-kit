@@ -136,3 +136,25 @@ Results:
 | Merged/closed/approved/green claims, stale | 9 of 457 | 5 of 411 |
 
 Known false stale reports before the fixes: at least 11 of 183 (6%). After: 0 of 40 sampled.
+
+## Review fixes (third pass)
+
+A delta review found 16 more phrasings that read as stale when the sentence was true, plus exit-code gaps. Changes:
+
+- "are"/"were" groups only the list of refs right before the verb. "both" no longer spreads a claim to every ref in the sentence.
+- Present-tense "merges" no longer counts as merged. "merged into <a non-default branch>", "merged by Friday", "gets merged", "being merged" and "shall be merged" are future or not a PR merge.
+- For CI red/green and approved/review-required, the word written last wins ("red → green", "went red, then green").
+- Past, negated and qualified forms no longer count: "had conflicts", "zero conflicts", "conflicts with <another PR>", "stopped failing", "draft until yesterday", "green except for", "was approved, then … requested changes".
+- A ref after the claim word never takes the claim across a parenthesis or a dash.
+- "All checks are red on it" takes the previous sentence's last ref only.
+- NOT_FOUND from GitHub is unchecked: the number may be an issue, or the repo guess may be wrong.
+- Config type errors and a snapshot with no `repo:`/`number:` exit 2. The unchecked marker is a sentinel object, so a failed second pass never reads as live values.
+- Nightly: exit 1 with unchecked lines logs "partial"; exit 2 or 3 edits nothing. The `now.md` check handles every exit code and never blocks the run. wiki-query runs with `--all` and does not offer to fix dated history entries.
+- `tests/volatile/run.py` replays 143 sentences from both reviews, each true for a given live state. It must print 0 false stale.
+
+| Check | Before | After |
+|---|---|---|
+| 143 review sentences | 29 false stale | 0 |
+| Live wiki, 32 pages: stale reports | 176 | 174 |
+| Stale reports removed | | 4 (3 false, 1 conditional) |
+| Stale reports added | | 2, both true (merged today) |

@@ -175,12 +175,14 @@ owner, dates, sources, sensitivity) — use it. Cross-references between pages
 use `[[page-slug]]` wikilinks (Obsidian style).
 
 Volatile facts (PR open/draft/merged/approved, CI red/green, conflicts): before you
-state one as current, run `python3 $WIKI_ROOT/scripts/check_volatile.py <page>` on each
-page you quote (about 5 s a page). Report GitHub's state, not the page's, and offer to
-fix the line it names. Exit 3 means GitHub did not answer for some claims (they print as
-"unchecked"), and exit 2 means the script itself failed: in both cases give the page's
-claim with its as-of date and say it is unverified. Gate on/off, rollout % and ticket status cannot
-be checked this way: give them with their as-of date.
+state one as current, run `python3 $WIKI_ROOT/scripts/check_volatile.py --all <page>` on
+each page you quote (about 5 s a page). Report GitHub's state, not the page's. Offer to
+fix a printed line only when it sits in a current-state block (Status, Open questions,
+`now.md`); a dated history entry records what was true on its date, so leave it. Lines
+printed as `unchecked` and exit 3 mean GitHub gave no usable answer for those claims;
+exit 2 means the script itself failed. In both cases give the page's claim with its
+as-of date and say it is unverified. Gate on/off, rollout % and ticket status cannot be
+checked this way: give them with their as-of date.
 
 ### Step 3 — Drill into sources only if needed
 If the wiki page answers the question, stop there. Only follow `sources:`
