@@ -25,7 +25,8 @@ Treat `sources/` as immutable input.
 ├── index.md           catalog of all wiki pages — read FIRST when answering queries
 ├── log.md             append-only ops log, last ~90 days (older entries move to log-archive/)
 ├── now.md             auto-regenerated priority brief — the "orient me" answer (see Brief workflow)
-├── state/             gitignored; reads.jsonl = wiki paths read by Claude Code tool calls (optional hook)
+├── state/             gitignored run state: processed.json (nightly dedup), reads.jsonl (wiki paths
+│                      read by Claude Code tool calls, optional hook)
 │
 ├── sources/           immutable inputs — read-only
 │   ├── docs/          symlink → <DOCS_ROOT> (PRDs/TDDs/designs)

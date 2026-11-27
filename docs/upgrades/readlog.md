@@ -67,6 +67,7 @@ Per run, the nightly read its people allowlist 4.4 times and its Slack channel l
 - Wait for 4 weeks of hook data before merging or archiving a page.
 - Unread decision records are normal. Keep them.
 - A grep over a directory does not count as a read of its pages, and reads in an editor are not logged. A never-read list is an upper bound on unused pages.
+- The report holds back `--unread` until the log covers 28 days (`--force` overrides) and shows weeks with no reads as zero rows, so a hook outage is visible. Weeks are local-time ISO weeks.
 
 ## What was built
 
@@ -74,16 +75,18 @@ Per run, the nightly read its people allowlist 4.4 times and its Slack channel l
 |---|---|
 | `hooks/wiki-readlog/main.go` | PostToolUse hook. Appends `{ts, session_id, cwd, tool, path, kind}` per wiki path to `$WIKI_ROOT/state/reads.jsonl`. Optional fields: `task`, `agent` (subagent id), `w: true` (the call wrote the path). |
 | `hooks/wiki-readlog/main_test.go` | Path, write-detection, size and moved-root cases. Run `go test ./...` in that folder. |
-| `scripts/read_report.py` | Calls and sessions per ISO week and kind, top paths, and `--unread` content pages. |
+| `scripts/read_report.py` | Calls and sessions per ISO week and kind, top paths, and `--unread` content pages. Prints the date of the first logged read. |
 | `templates/CLAUDE.md.tmpl` | Adds `state/` to the layout and a maintenance rule to check the report before proposing merges. |
 | `INSTALL.md` | Points to this doc. |
 
 Hook properties:
 
 - It reads `file_path` (Read), `path` (Grep), the static prefix of `pattern` (Glob) and `command` (Bash). It never reads `tool_response`, so file contents are never logged.
-- Bash commands are split into words with shell quoting rules, so names with spaces or accents survive. Heredoc bodies and `echo`/`printf` arguments are skipped: they are text, not paths read. A relative word counts only if it exists on disk from the session's cwd, so grep patterns are not taken for paths. A `cd` inside the command moves that cwd; a `cd` to a variable stops relative matching for the rest of the command.
-- A path is a write (`w: true`) when it is a redirect target, a `tee`/`rm`/`touch`/`mkdir` operand, the destination of `cp`/`mv`/`install`/`ln`/`rsync`, a `mv` source, or a file operand of `sed -i`/`perl -i`. A `cp` source is a read. The report drops writes by default.
-- Commands are capped at 64 KB and 200 paths per call. A 5,000-line heredoc plus 2,000 redirects parses in about 10 ms.
+- Bash commands are split into words with shell quoting rules, so names with spaces or accents survive. Heredoc bodies (any delimiter, quoted or not), arithmetic such as `$((1<<b))` and `echo`/`printf` arguments are skipped: they are text, not paths read.
+- A word is logged as a read only if it exists on disk, absolute or relative, so commit messages, `--body` text and grep patterns that start with a wiki path are not logged. A write needs an existing parent directory. Words with an unexpanded `$VAR` or a command substitution are skipped. A `cd` inside the command moves the cwd; a `cd` to a variable stops relative matching for the rest of the command.
+- A path is a write (`w: true`) when it is a redirect target (`>`, `>>`, `&>`, `>&file`), a `tee`/`rm`/`touch`/`mkdir`/`truncate` operand, the destination of `cp`/`mv`/`install`/`ln`/`rsync` (including `-t DIR`), a `mv` or `git mv` source, a `git rm` operand, a `find ... -delete` start path, or a file operand of `sed -i`/`perl -i`. Shell keywords (`do`, `then`, `if`), `VAR=value` prefixes and `sudo`/`xargs`/`env`/`nice` are skipped to find the command. A `cp` source is a read. A call that reads and writes the same path logs two rows. The report drops writes by default.
+- On macOS and Windows the root is matched without regard to case, and the report folds case when it lists unread pages.
+- Hook input is capped at 4 MB and 200 paths per call. A 5,000-line heredoc plus 2,000 redirects parses in about 10 ms.
 - If the wiki root does not exist (moved or renamed), the hook logs nothing and creates nothing.
 - It exits 0 on every path: bad JSON, empty stdin, unwritable log, unset root. A `recover` wraps the run.
 - The nightly's cwd is the home directory, so cwd can't identify it. The hook reads the first 8 KB of the session transcript, finds the scheduled-task wrapper and tags `kind: nightly`. Other scheduled tasks get `kind: scheduled`.

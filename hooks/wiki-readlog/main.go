@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -34,19 +35,18 @@ var (
 
 const (
 	maxInput   = 4 << 20
-	maxCommand = 64 << 10
+	maxCommand = maxInput
 	maxTokens  = 4000
 	maxPaths   = 200
 	maxPathLen = 300
 )
 
 var (
-	heredocRe, taskRe *regexp.Regexp
-	compileOnce       sync.Once
+	taskRe      *regexp.Regexp
+	compileOnce sync.Once
 )
 
 func compile() {
-	heredocRe = regexp.MustCompile(`<<(-?)[ \t]*(?:'([A-Za-z_][A-Za-z0-9_]*)'|"([A-Za-z_][A-Za-z0-9_]*)"|\\?([A-Za-z_][A-Za-z0-9_]*))`)
 	taskRe = regexp.MustCompile(`scheduled-task name=\\"([A-Za-z0-9_-]+)`)
 }
 
@@ -78,6 +78,12 @@ type record struct {
 	Write     bool   `json:"w,omitempty"`
 }
 
+// access is one logged path; a call that reads and writes a path yields two.
+type access struct {
+	path  string
+	write bool
+}
+
 func main() {
 	defer func() { recover(); os.Exit(0) }()
 	run()
@@ -96,7 +102,7 @@ func run() {
 		return
 	}
 	raw, err := io.ReadAll(io.LimitReader(os.Stdin, maxInput))
-	if err != nil || !bytes.Contains(raw, []byte(filepath.Base(root))) {
+	if err != nil || !bytes.Contains(bytes.ToLower(raw), []byte(strings.ToLower(filepath.Base(root)))) {
 		return
 	}
 	if st, err := os.Stat(root); err != nil || !st.IsDir() {
@@ -110,9 +116,9 @@ func run() {
 	_ = json.Unmarshal(in.ToolInput, &ti)
 
 	home, _ := os.UserHomeDir()
-	r := resolver{root: root, cwd: in.Cwd, home: home}
-	reads, writes := r.collect(in.ToolName, ti)
-	if len(reads) == 0 {
+	r := resolver{root: root, cwd: in.Cwd, home: home, fold: runtime.GOOS == "darwin" || runtime.GOOS == "windows"}
+	acc := r.collect(in.ToolName, ti)
+	if len(acc) == 0 {
 		return
 	}
 	kind, task := classify(in.TranscriptPath)
@@ -121,10 +127,10 @@ func run() {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	for _, p := range reads {
+	for _, a := range acc {
 		_ = enc.Encode(record{
-			Ts: ts, SessionID: in.SessionID, Cwd: in.Cwd, Tool: in.ToolName, Path: p,
-			Kind: kind, Task: task, Agent: in.AgentID, Write: writes[p],
+			Ts: ts, SessionID: in.SessionID, Cwd: in.Cwd, Tool: in.ToolName, Path: a.path,
+			Kind: kind, Task: task, Agent: in.AgentID, Write: a.write,
 		})
 	}
 	logPath := env("WIKI_READS_LOG", filepath.Join(root, "state", "reads.jsonl"))
@@ -142,13 +148,21 @@ func run() {
 
 type resolver struct {
 	root, cwd, home string
-	seen            map[string]bool
-	out             []string
+	fold            bool
+	seen            map[access]bool
+	out             []access
 }
 
-// rel maps a token to a wiki-relative path, or "" when it is outside the wiki.
-// Relative tokens must exist on disk, so grep patterns and words are not taken for paths.
-func (r *resolver) rel(tok string, mustExist bool) string {
+func exists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
+}
+
+// rel maps a word to a wiki-relative path, or "" when it is outside the wiki or
+// not a real path. A read must exist on disk. A write must have an existing
+// parent directory. Words with unexpanded variables or command substitution are
+// skipped, so free text and "$OUT/x" are never taken for paths.
+func (r *resolver) rel(tok string, write bool) string {
 	if tok == "" || len(tok) > 4096 {
 		return ""
 	}
@@ -167,30 +181,52 @@ func (r *resolver) rel(tok string, mustExist bool) string {
 		}
 		tok = r.home + tok[5:]
 	}
+	if strings.ContainsAny(tok, "$`\n") {
+		return ""
+	}
 	abs := tok
 	if !filepath.IsAbs(abs) {
 		if r.cwd == "" || !filepath.IsAbs(r.cwd) {
 			return ""
 		}
 		abs = filepath.Join(r.cwd, tok)
-		if mustExist {
-			if _, err := os.Stat(abs); err != nil {
-				return ""
-			}
-		}
 	}
 	abs = filepath.Clean(abs)
-	if abs == r.root {
-		return "."
-	}
-	if !strings.HasPrefix(abs, r.root+string(filepath.Separator)) {
+	p, ok := r.under(abs)
+	if !ok {
 		return ""
 	}
-	p := abs[len(r.root)+1:]
-	if len(p) > maxPathLen {
+	if write {
+		if !exists(filepath.Dir(abs)) {
+			return ""
+		}
+	} else if !exists(abs) {
 		return ""
 	}
 	return p
+}
+
+// under reports whether abs is the wiki root or inside it. Comparison folds case
+// on case-insensitive filesystems (macOS, Windows defaults).
+func (r *resolver) under(abs string) (string, bool) {
+	sep := string(filepath.Separator)
+	eq := func(a, b string) bool {
+		if r.fold {
+			return strings.EqualFold(a, b)
+		}
+		return a == b
+	}
+	if eq(abs, r.root) {
+		return ".", true
+	}
+	if len(abs) <= len(r.root)+1 || !eq(abs[:len(r.root)], r.root) || abs[len(r.root):len(r.root)+1] != sep {
+		return "", false
+	}
+	p := abs[len(r.root)+1:]
+	if len(p) > maxPathLen {
+		return "", false
+	}
+	return p, true
 }
 
 // chdir follows a cd inside the command. A target it cannot resolve (a variable,
@@ -216,26 +252,26 @@ func (r *resolver) chdir(dir string) {
 	r.cwd = filepath.Clean(dir)
 }
 
-func (r *resolver) add(p string) {
-	if p == "" || r.seen[p] || len(r.out) >= maxPaths {
+func (r *resolver) add(p string, write bool) {
+	a := access{p, write}
+	if p == "" || r.seen[a] || len(r.out) >= maxPaths {
 		return
 	}
-	r.seen[p] = true
-	r.out = append(r.out, p)
+	r.seen[a] = true
+	r.out = append(r.out, a)
 }
 
-func (r *resolver) collect(tool string, ti toolInput) ([]string, map[string]bool) {
-	r.seen = map[string]bool{}
-	writes := map[string]bool{}
+func (r *resolver) collect(tool string, ti toolInput) []access {
+	r.seen = map[access]bool{}
 	switch tool {
 	case "Read":
-		r.add(r.rel(ti.FilePath, false))
+		r.add(r.rel(ti.FilePath, false), false)
 	case "Grep":
-		if ti.Path == "" {
-			r.add(r.rel(".", true))
-		} else {
-			r.add(r.rel(ti.Path, false))
+		p := ti.Path
+		if p == "" {
+			p = "."
 		}
+		r.add(r.rel(p, false), false)
 	case "Glob":
 		base := ti.Path
 		if base == "" {
@@ -246,38 +282,40 @@ func (r *resolver) collect(tool string, ti toolInput) ([]string, map[string]bool
 		} else {
 			base = staticPrefix(ti.Pattern)
 		}
-		r.add(r.rel(base, false))
+		r.add(r.rel(base, false), false)
 	case "Bash":
 		cmd := ti.Command
 		if len(cmd) > maxCommand {
 			cmd = cmd[:maxCommand]
 		}
-		for _, sc := range parse(stripHeredocs(cmd)) {
+		for _, sc := range parse(cmd) {
 			if sc.cd != nil {
 				r.chdir(*sc.cd)
 				continue
 			}
 			for _, t := range sc.args {
-				if p := r.rel(t, true); p != "" {
-					r.add(p)
+				if strings.ContainsAny(t, "*?[") {
+					t = staticPrefix(t)
 				}
+				r.add(r.rel(t, false), false)
 			}
 			for _, t := range sc.writes {
-				if p := r.rel(t, false); p != "" {
-					r.add(p)
-					writes[p] = true
-				}
+				r.add(r.rel(t, true), true)
 			}
 			for _, t := range sc.edits {
-				if p := r.rel(t, true); p != "" {
-					r.add(p)
-					writes[p] = true
+				if p := r.rel(t, false); p != "" {
+					r.add(p, true)
 				}
 			}
 		}
 	}
-	sort.Strings(r.out)
-	return r.out, writes
+	sort.Slice(r.out, func(i, j int) bool {
+		if r.out[i].path != r.out[j].path {
+			return r.out[i].path < r.out[j].path
+		}
+		return !r.out[i].write && r.out[j].write
+	})
+	return r.out
 }
 
 // staticPrefix returns the directory part of a glob pattern before its first wildcard.
@@ -296,45 +334,6 @@ func staticPrefix(pat string) string {
 	return pat[:j]
 }
 
-// stripHeredocs blanks heredoc bodies, which are text being written or fed to a
-// program, not paths being read.
-func stripHeredocs(cmd string) string {
-	if !strings.Contains(cmd, "<<") {
-		return cmd
-	}
-	compileOnce.Do(compile)
-	lines := strings.Split(cmd, "\n")
-	var out []string
-	var pending []struct {
-		word string
-		tabs bool
-	}
-	for _, ln := range lines {
-		if len(pending) > 0 {
-			cand := ln
-			if pending[0].tabs {
-				cand = strings.TrimLeft(ln, "\t")
-			}
-			if cand == pending[0].word {
-				pending = pending[1:]
-			}
-			continue
-		}
-		out = append(out, ln)
-		for _, m := range heredocRe.FindAllStringSubmatch(ln, -1) {
-			if strings.Contains(m[0], "<<<") {
-				continue
-			}
-			w := m[2] + m[3] + m[4]
-			pending = append(pending, struct {
-				word string
-				tabs bool
-			}{w, m[1] == "-"})
-		}
-	}
-	return strings.Join(out, "\n")
-}
-
 type simpleCmd struct {
 	cd     *string
 	args   []string
@@ -342,10 +341,77 @@ type simpleCmd struct {
 	edits  []string
 }
 
-var textCmds = map[string]bool{"echo": true, "printf": true}
+var (
+	textCmds = map[string]bool{"echo": true, "printf": true}
+	keywords = map[string]bool{"do": true, "then": true, "else": true, "elif": true, "if": true,
+		"while": true, "until": true, "!": true, "{": true, "}": true, "time": true, "exec": true,
+		"command": true, "builtin": true, "nohup": true, "nice": true, "env": true}
+	// wrapper options that take the next word as their value
+	wrapperOptArgs = map[string]map[string]bool{
+		"sudo":  {"-u": true, "-g": true, "-C": true, "-h": true, "-p": true, "-U": true},
+		"xargs": {"-I": true, "-n": true, "-P": true, "-L": true, "-s": true, "-d": true, "-E": true, "-a": true},
+		"nice":  {"-n": true},
+		"env":   {"-u": true, "-C": true},
+	}
+	plainWrites = map[string]bool{"tee": true, "rm": true, "touch": true, "mkdir": true, "rmdir": true,
+		"truncate": true, "unlink": true, "shred": true}
+	copyCmds = map[string]bool{"cp": true, "mv": true, "install": true, "ln": true, "rsync": true}
+)
+
+func isAssignment(w string) bool {
+	i := strings.IndexByte(w, '=')
+	if i <= 0 {
+		return false
+	}
+	for j := 0; j < i; j++ {
+		c := w[j]
+		if !(c == '_' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || j > 0 && c >= '0' && c <= '9') {
+			return false
+		}
+	}
+	return true
+}
+
+// stripPrefix drops shell keywords, VAR=value assignments and wrapper commands
+// (sudo, xargs, env, nice, ...) so the real command name comes first.
+func stripPrefix(words []string) []string {
+	for len(words) > 0 {
+		w := words[0]
+		name := filepath.Base(w)
+		switch {
+		case isAssignment(w):
+			words = words[1:]
+		case keywords[name]:
+			words = words[1:]
+			if opt := wrapperOptArgs[name]; opt != nil {
+				words = skipOpts(words, opt)
+			}
+		case name == "sudo" || name == "xargs" || name == "doas":
+			words = skipOpts(words[1:], wrapperOptArgs[name])
+		default:
+			return words
+		}
+	}
+	return words
+}
+
+func skipOpts(words []string, withArg map[string]bool) []string {
+	for len(words) > 0 && strings.HasPrefix(words[0], "-") && len(words[0]) > 1 {
+		if words[0] == "--" {
+			return words[1:]
+		}
+		if withArg[words[0]] && len(words) > 1 {
+			words = words[2:]
+			continue
+		}
+		words = words[1:]
+	}
+	return words
+}
 
 // parse splits a shell command into simple commands. args holds words that may
-// be paths read; writes holds redirect targets and the files a command modifies.
+// be paths read; writes holds redirect targets and the files a command creates,
+// moves or removes; edits holds files changed in place (sed -i, perl -i).
 func parse(cmd string) []simpleCmd {
 	toks := tokenize(cmd)
 	var out []simpleCmd
@@ -355,24 +421,43 @@ func parse(cmd string) []simpleCmd {
 			return
 		}
 		sc := simpleCmd{writes: redirs, args: inputs}
+		words = stripPrefix(words)
+		if len(words) > 0 && filepath.Base(words[0]) == "git" && len(words) > 1 {
+			sub := skipOpts(words[1:], map[string]bool{"-C": true, "-c": true})
+			if len(sub) > 0 && (sub[0] == "mv" || sub[0] == "rm") {
+				words = sub
+			}
+		}
 		name := ""
 		if len(words) > 0 {
 			name = filepath.Base(words[0])
 		}
-		argv := []string{}
+		var argv []string
 		if len(words) > 1 {
 			argv = words[1:]
 		}
 		var operands []string
 		inPlace := false
-		for _, a := range argv {
-			if strings.HasPrefix(a, "-") && len(a) > 1 {
-				if (name == "sed" || name == "perl") && isInPlaceFlag(name, a) {
-					inPlace = true
-				}
+		target := ""
+		for i := 0; i < len(argv); i++ {
+			a := argv[i]
+			if !strings.HasPrefix(a, "-") || len(a) == 1 || name == "find" {
+				operands = append(operands, a)
 				continue
 			}
-			operands = append(operands, a)
+			switch {
+			case (name == "sed" || name == "perl") && isInPlaceFlag(name, a):
+				inPlace = true
+			case copyCmds[name] && (a == "-t" || a == "--target-directory") && i+1 < len(argv):
+				target = argv[i+1]
+				i++
+			case copyCmds[name] && strings.HasPrefix(a, "--target-directory="):
+				target = a[len("--target-directory="):]
+			case copyCmds[name] && strings.HasPrefix(a, "-t") && len(a) > 2 && !strings.HasPrefix(a, "--"):
+				target = a[2:]
+			case (name == "sed" || name == "perl") && takesScriptArg(name, a) && i+1 < len(argv):
+				i++
+			}
 		}
 		switch {
 		case name == "cd" || name == "pushd":
@@ -382,18 +467,27 @@ func parse(cmd string) []simpleCmd {
 			}
 			sc.cd = &dir
 		case textCmds[name]:
-		case name == "tee", name == "rm", name == "touch", name == "mkdir", name == "rmdir", name == "truncate":
+		case plainWrites[name]:
 			sc.writes = append(sc.writes, operands...)
-		case name == "cp" || name == "mv" || name == "install" || name == "ln" || name == "rsync":
-			if len(operands) > 0 {
-				dst := operands[len(operands)-1]
-				srcs := operands[:len(operands)-1]
-				sc.writes = append(sc.writes, dst)
-				if name == "mv" {
-					sc.writes = append(sc.writes, srcs...)
-				} else {
-					sc.args = append(sc.args, srcs...)
-				}
+		case name == "find":
+			starts, deletes := findStarts(argv)
+			if deletes {
+				sc.writes = append(sc.writes, starts...)
+			} else {
+				sc.args = append(sc.args, starts...)
+			}
+		case copyCmds[name]:
+			srcs := operands
+			if target != "" {
+				sc.writes = append(sc.writes, target)
+			} else if len(operands) > 0 {
+				sc.writes = append(sc.writes, operands[len(operands)-1])
+				srcs = operands[:len(operands)-1]
+			}
+			if name == "mv" {
+				sc.writes = append(sc.writes, srcs...)
+			} else {
+				sc.args = append(sc.args, srcs...)
 			}
 		case inPlace:
 			sc.edits = append(sc.edits, operands...)
@@ -418,8 +512,10 @@ func parse(cmd string) []simpleCmd {
 				inputs = append(inputs, toks[i+1].s)
 				i++
 			}
-		case "herestr":
-			i++
+		case "skip":
+			if i+1 < len(toks) && toks[i+1].op == "" {
+				i++
+			}
 		default:
 			words = append(words, t.s)
 		}
@@ -428,15 +524,50 @@ func parse(cmd string) []simpleCmd {
 	return out
 }
 
+// findStarts returns find's starting paths and whether the expression deletes.
+func findStarts(argv []string) ([]string, bool) {
+	var starts []string
+	i := 0
+	for i < len(argv) && strings.HasPrefix(argv[i], "-") && len(argv[i]) == 2 && strings.ContainsRune("HLPEXdsx", rune(argv[i][1])) {
+		i++
+	}
+	for ; i < len(argv); i++ {
+		a := argv[i]
+		if strings.HasPrefix(a, "-") || a == "(" || a == "!" {
+			break
+		}
+		starts = append(starts, a)
+	}
+	deletes := false
+	for j := i; j < len(argv); j++ {
+		if argv[j] == "-delete" || (argv[j] == "-exec" || argv[j] == "-execdir" || argv[j] == "-ok") && j+1 < len(argv) && (filepath.Base(argv[j+1]) == "rm" || filepath.Base(argv[j+1]) == "mv") {
+			deletes = true
+		}
+	}
+	if len(starts) == 0 {
+		starts = []string{"."}
+	}
+	return starts, deletes
+}
+
 type token struct {
 	s  string
 	op string
 }
 
+type heredoc struct {
+	word string
+	tabs bool
+}
+
+// tokenize splits a command into words and operators with POSIX shell quoting.
+// Heredoc bodies and arithmetic ($(( )), (( ))) are dropped: they are text and
+// numbers, not paths.
 func tokenize(cmd string) []token {
 	var toks []token
 	var cur strings.Builder
 	have := false
+	var pending []heredoc
 	emit := func() {
 		if have {
 			toks = append(toks, token{s: cur.String()})
@@ -473,9 +604,20 @@ func tokenize(cmd string) []token {
 			cur.WriteString(strings.ReplaceAll(cmd[i+1:min(j, n)], `\"`, `"`))
 			have = true
 			i = j
+		case c == '(' && i+1 < n && cmd[i+1] == '(':
+			emit()
+			i = skipArith(cmd, i+2)
+			toks = append(toks, token{op: "sep"})
 		case c == ' ' || c == '\t':
 			emit()
-		case c == '\n' || c == ';' || c == '|' || c == '&' || c == '(' || c == ')':
+		case c == '\n':
+			emit()
+			toks = append(toks, token{op: "sep"})
+			if len(pending) > 0 {
+				i = skipBodies(cmd, i+1, pending) - 1
+				pending = nil
+			}
+		case c == ';' || c == '|' || c == '&' || c == '(' || c == ')':
 			if c == '&' && i+1 < n && cmd[i+1] == '>' {
 				emit()
 				i++
@@ -488,8 +630,7 @@ func tokenize(cmd string) []token {
 			emit()
 			toks = append(toks, token{op: "sep"})
 		case c == '>':
-			fd := cur.String()
-			if have && isDigits(fd) {
+			if have && isDigits(cur.String()) {
 				cur.Reset()
 				have = false
 			} else {
@@ -500,10 +641,18 @@ func tokenize(cmd string) []token {
 			}
 			if i+1 < n && cmd[i+1] == '&' {
 				i++
-				for i+1 < n && (cmd[i+1] >= '0' && cmd[i+1] <= '9' || cmd[i+1] == '-') {
-					i++
+				k := i + 1
+				for k < n && (cmd[k] == ' ' || cmd[k] == '\t') {
+					k++
 				}
-				continue
+				e := k
+				for e < n && (cmd[e] >= '0' && cmd[e] <= '9' || cmd[e] == '-') {
+					e++
+				}
+				if e > k && (e == n || strings.IndexByte(" \t\n;|&)", cmd[e]) >= 0) {
+					i = e - 1
+					continue
+				}
 			}
 			if i+1 < n && cmd[i+1] == '|' {
 				i++
@@ -513,15 +662,31 @@ func tokenize(cmd string) []token {
 			emit()
 			if i+2 < n && cmd[i+1] == '<' && cmd[i+2] == '<' {
 				i += 2
-				toks = append(toks, token{op: "herestr"})
+				toks = append(toks, token{op: "skip"})
 				continue
 			}
 			if i+1 < n && cmd[i+1] == '<' {
-				i++
-				for i+1 < n && (cmd[i+1] == '-' || cmd[i+1] == ' ' || cmd[i+1] == '\t') {
+				i += 2
+				tabs := false
+				if i < n && cmd[i] == '-' {
+					tabs = true
 					i++
 				}
-				toks = append(toks, token{op: "herestr"})
+				for i < n && (cmd[i] == ' ' || cmd[i] == '\t') {
+					i++
+				}
+				word, end := heredocWord(cmd, i)
+				if word != "" {
+					pending = append(pending, heredoc{word, tabs})
+				}
+				i = end - 1
+				continue
+			}
+			if i+1 < n && (cmd[i+1] == '(' || cmd[i+1] == '&' || cmd[i+1] == '>') {
+				i++
+				if cmd[i] == '(' {
+					toks = append(toks, token{op: "sep"})
+				}
 				continue
 			}
 			toks = append(toks, token{op: "redir-in"})
@@ -534,14 +699,105 @@ func tokenize(cmd string) []token {
 	return toks
 }
 
+// heredocWord reads a heredoc delimiter starting at i, removing quotes, and
+// returns it with the index just past it.
+func heredocWord(cmd string, i int) (string, int) {
+	var w strings.Builder
+	n := len(cmd)
+	for i < n {
+		c := cmd[i]
+		switch {
+		case c == '\'' || c == '"':
+			j := strings.IndexByte(cmd[i+1:], c)
+			if j < 0 {
+				return w.String(), n
+			}
+			w.WriteString(cmd[i+1 : i+1+j])
+			i += j + 2
+		case c == '\\' && i+1 < n:
+			w.WriteByte(cmd[i+1])
+			i += 2
+		case strings.IndexByte(" \t\n;|&<>()", c) >= 0:
+			return w.String(), i
+		default:
+			w.WriteByte(c)
+			i++
+		}
+	}
+	return w.String(), i
+}
+
+// skipBodies skips heredoc bodies that start at i, in order, and returns the
+// index of the first byte after the last delimiter line.
+func skipBodies(cmd string, i int, docs []heredoc) int {
+	n := len(cmd)
+	for _, d := range docs {
+		for i < n {
+			e := strings.IndexByte(cmd[i:], '\n')
+			line := cmd[i:]
+			next := n
+			if e >= 0 {
+				line = cmd[i : i+e]
+				next = i + e + 1
+			}
+			if d.tabs {
+				line = strings.TrimLeft(line, "\t")
+			}
+			i = next
+			if line == d.word {
+				break
+			}
+		}
+	}
+	return i
+}
+
+// skipArith returns the index of the second ')' closing an arithmetic block opened at i.
+func skipArith(cmd string, i int) int {
+	depth := 2
+	for ; i < len(cmd); i++ {
+		switch cmd[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return len(cmd) - 1
+}
+
+// isInPlaceFlag reports whether a sed or perl option bundle turns on in-place editing.
 func isInPlaceFlag(name, a string) bool {
 	if strings.HasPrefix(a, "--") {
 		return strings.HasPrefix(a, "--in-place")
 	}
-	if name == "sed" {
-		return strings.HasPrefix(a, "-i")
+	for _, c := range a[1:] {
+		if c == 'i' {
+			return true
+		}
+		if name == "sed" && strings.ContainsRune("ef", c) {
+			return false
+		}
+		if name == "perl" && strings.ContainsRune("eEMmIxCld0D", c) {
+			return false
+		}
 	}
-	return strings.ContainsRune(a[1:], 'i')
+	return false
+}
+
+// takesScriptArg reports whether an option bundle ends in a flag whose value is the next word.
+func takesScriptArg(name, a string) bool {
+	if strings.HasPrefix(a, "--") {
+		return a == "--expression" || a == "--file"
+	}
+	last := a[len(a)-1]
+	if name == "sed" {
+		return last == 'e' || last == 'f'
+	}
+	return last == 'e' || last == 'E'
 }
 
 func isDigits(s string) bool {
