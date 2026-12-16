@@ -161,7 +161,7 @@ PASS 6 — Rebuild the locator registry. This pass is **off** (see "Off is not s
     call fails, run without the flag; the script keeps the cached list.
   - Copy the script's stdout line (`locators: <n> entries, written|unchanged`) into the summary paragraph
     of this run's distill entry. PASS 6 writes no log entry of its own.
-  - Exit 1 means the build failed and the old page was kept; exit 3 means another build held the lock.
+  - Exit 1 means the build failed and the old page was kept; exit 3 means another build held the lock; exit 4 means `WIKI_ROOT` names a different wiki, so the session filter would read the wrong people allowlist.
     Either way the pass is skipped: note it under "Needs review" in inbox.md and continue. Do not
     hand-edit wiki/locators.md. Do not add it to index.md (it is generated, like now.md).
 

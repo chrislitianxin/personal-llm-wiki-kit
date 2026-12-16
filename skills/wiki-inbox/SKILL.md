@@ -12,11 +12,13 @@ The owner invoked this skill on their own wiki, so quoting people-page text insi
 
 ## 1. Read
 
-Read `inbox.md` and the last 3 days of `log.md` (`grep -n '^## \[' log.md | tail -40`, then read from the right line). No `inbox.md`: say no nightly run has completed yet and stop.
+Read `$WIKI_ROOT/inbox.md` and the last 3 days of `$WIKI_ROOT/log.md` (`grep -n '^## \[' log.md | tail -40`, then read from the right line). No `inbox.md`: say no nightly run has completed yet and stop.
 
 ## 2. Summarise the FYI sections
 
 Run health, "Slack distill", "PR ingest", "Meeting notes ingested", "Captured from sessions", "Org signals that may impact you" and "Upcoming (next 7 days)" need no answer. Summarise them in a few lines. Call out an org signal or a skipped pass that needs the owner to act.
+
+**People pages the run changed (hard rule 6).** The run reports these only as a count, so list them: `find $WIKI_ROOT/wiki/people -name '*.md' ! -name allowlist.md -mtime -3`. For each, show the Relationship and Politics / nav notes sections and ask: keep or rewrite? Write the owner's wording on a rewrite.
 
 ## 3. Walk the items that need an answer
 
@@ -38,13 +40,13 @@ Items under "Needs review" carry ids from `scripts/inbox_items.py`; list them wi
 **Source drift ("Sources changed since last sync").** For each page and source, show the page's Status and one line on what changed in the source. Ask: update the page now, mark reviewed, or defer?
 - Update now: re-read the source and update the page as in wiki-ingest step 2.
 - Mark reviewed: nothing to write. The nightly stored the new hash when it flagged the pair, so the flag does not repeat.
-- Defer: keep the bullet in `inbox.md` with a `deferred` marker.
+- Defer: add a dated line to the page's Open questions naming the changed source. The next run overwrites `inbox.md` and does not flag the pair again, so the page is where the deferral survives.
 
 Do not edit `.wiki-source-hashes.json` by hand in any of these steps.
 
 ## 4. Rewrite inbox.md
 
-Overwrite `inbox.md` with `# Wiki inbox — last triaged YYYY-MM-DD HH:MM`, a "Needs review" section holding the output of `python3 scripts/inbox_items.py render`, and any deferred drift bullets. Items not reached stay open in the script. If the owner stops partway, keep every untouched item.
+Overwrite `inbox.md` with `# Wiki inbox — last triaged YYYY-MM-DD HH:MM` and a "Needs review" section holding the output of `python3 scripts/inbox_items.py render`. Items not reached stay open in the script. If the owner stops partway, keep every untouched item.
 
 ## 5. Log and lint
 
@@ -52,6 +54,6 @@ Append to `log.md`:
 ```
 ## [YYYY-MM-DD] manual-edit | inbox triage
 
-<N promoted, M blocked, D decisions filed, C conflicts fixed, R drift reviewed, L deferred>
+<N promoted, M blocked, P people pages rewritten, D decisions filed, C conflicts fixed, R drift reviewed, L deferred>
 ```
 Run `python3 scripts/lint.py` and fix what it reports. Done when lint exits 0.

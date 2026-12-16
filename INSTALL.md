@@ -215,7 +215,7 @@ subagent tokens per question, so it only runs when typed.
 
 - **Morning**: `/wiki-inbox` to triage what the cron found overnight.
 - **As docs land**: `/wiki-ingest <url>` (Confluence, Drive, local path, or
-  pasted text). Updates touched pages, logs, hashes the source baseline.
+  pasted text). Updates touched pages and logs; the nightly baselines the new source.
 - **Anytime**: `/wiki-query <q>` to ask a question. Cites pages + sources.
 - **After any change**: `python3 "$WIKI_ROOT/scripts/lint.py"` to catch broken links,
   bad frontmatter enums, and index drift before they accumulate (the skills run this at
@@ -281,6 +281,7 @@ Check `$WIKI_ROOT/index.md` — it's the catalog the skill reads first. If empty
 re-run `/wiki-bootstrap`.
 
 **Source drift flags keep re-firing on a page.**
-The nightly's drift pass stores the new hash when it flags a pair, so a flag that
-repeats means that pass did not write `.wiki-source-hashes.json` back. Check the
-nightly's log entry for a PASS 3 error. Do not edit the file by hand.
+The nightly's drift pass stores the new hash when it flags a pair, so a repeat
+flag usually means the source changed again. If it did not, compare the
+modification time of `.wiki-source-hashes.json` with the last nightly run: an
+older file means the drift pass did not write it back. Do not edit the file by hand.

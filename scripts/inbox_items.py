@@ -699,7 +699,7 @@ def cmd_list(store, args):
     its = [i for i in store.items.values()
            if (args.all or i["status"] in OPEN) and (not args.cat or i["cat"] == args.cat)]
     its.sort(key=lambda i: (i["cat"], i["first_seen"]))
-    return [{k: i.get(k) for k in ("id", "cat", "key", "status", "title", "first_seen", "last_seen")}
+    return [{k: i.get(k) for k in ("id", "cat", "key", "status", "title", "question", "refs", "first_seen", "last_seen")}
             | {"runs": len(i["sightings"])} for i in its]
 
 

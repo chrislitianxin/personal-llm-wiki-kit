@@ -25,9 +25,9 @@ The claude.ai artifact list comes from two places:
      of the filter source and the people allowlist it reads; any change to
      either discards it and rescans.
 
-Exit codes: 0 built (or unchanged), 1 failed (page left as it was), 2 the
-session filter would read another wiki's people allowlist, 3 another build
-holds the lock.
+Exit codes: 0 built (or unchanged), 1 failed (page left as it was), 3 another
+build holds the lock, 4 the session filter would read another wiki's people
+allowlist.
 """
 import argparse, fcntl, glob, hashlib, html, json, os, re, shutil, subprocess, sys, tempfile, time
 from datetime import datetime
@@ -797,7 +797,7 @@ def lock():
             time.sleep(1)
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(allow_abbrev=False)
     ap.add_argument("--wiki-root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     ap.add_argument("--as-of", help="keep only entries dated on or before YYYY-MM-DD (backtests); writes no page")
     ap.add_argument("--json", help="also write entries as JSON to this path")
@@ -809,7 +809,7 @@ def main():
     if _FILTER_WIKI and os.path.realpath(_FILTER_WIKI) != os.path.realpath(a.wiki_root):
         print(f"build_locators: the session filter reads the people allowlist of {_FILTER_WIKI}, not "
               f"{a.wiki_root}; set WIKI_ROOT to the wiki you build for", file=sys.stderr)
-        sys.exit(2)
+        sys.exit(4)
     set_cache(a.wiki_root)
     held = lock()
     try:

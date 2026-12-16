@@ -34,7 +34,7 @@ Done when the snapshot file exists, or you have confirmed the source is already 
 
 1. Read the source and match it against `index.md`: project, concept and repo pages it bears on, and allowlisted people it quotes or attributes a position to.
 2. For each touched page: add the source to `sources:` frontmatter, update the template sections the source speaks to (Status, Key decisions, Open questions, Scope), set `updated:` to today. Pages with `history:` frontmatter get a dated entry in `<slug>.history.md` and a rewritten Status, per CLAUDE.md. Write a Key decision only where the source says who decided what.
-3. People: update an allowlisted person's page only where the source attributes a position or decision to them. A person who is not allowlisted and appears 3+ times goes to the Candidates section of `wiki/people/allowlist.md`; they get no page.
+3. People: update an allowlisted person's page only where the source attributes a position or decision to them. A person who is not allowlisted and appears 3+ times gets no page: pipe `[{"cat": "person", "key": "<handle>", "title": "<name, role>", "question": "Add <name> to the allowlist?"}]` into `python3 scripts/inbox_items.py upsert`, and append them to the Candidates section of `wiki/people/allowlist.md` only when it returns `new` or `reopened`. Without the script, append them directly.
 4. Confirm with the user first, then apply, when you would: create a page, write to a `sensitivity: high` page, or change a claim the source contradicts (show both readings and let the user pick).
 5. Add `index.md` entries for new pages.
 6. Leave `.wiki-source-hashes.json` alone. The nightly's drift pass baselines every new `sources:` entry, and a second writer that uses another shape breaks its readers.
