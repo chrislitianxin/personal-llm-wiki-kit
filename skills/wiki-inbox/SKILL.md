@@ -1,190 +1,59 @@
 ---
 name: wiki-inbox
 description: |
-  Triage what the nightly wiki cron proposed at
-  <WIKI_ROOT>/inbox.md. Walk the user through each
-  surfaced item — new candidate people, source-drift flags, contradictions,
-  draft decisions — and apply or reject each. Without this triage loop the
-  inbox becomes a graveyard.
-
-  TRIGGER PHRASES:
-    "morning wiki"
-    "what did the wiki learn"
-    "what did the wiki do overnight"
-    "triage inbox"
-    "review overnight"
-    "what's in the inbox"
-    "process the wiki inbox"
-    "let's go through the wiki updates"
-    "what did the nightly distill find"
-    "any wiki updates"
-    "wiki inbox"
-
-  ALSO TRIGGERS ON:
-    - User starts their day and asks "what's new" or "any updates" with no
-      other obvious context.
-    - User mentions inbox.md or the nightly cron's output.
-    - User asks "anything worth reviewing in the wiki."
-
-  DO NOT TRIGGER WHEN:
-    - User asks a specific question about wiki content (e.g., "what's the
-      status of X") — that's wiki-query.
-    - User is filing new content (capture / decide / ingest).
-    - inbox.md doesn't exist yet (no overnight run has completed) — say so,
-      don't pretend.
-
-  WORKS WITH:
-    - Reads inbox.md (written by the wiki-nightly cron) + last 3 days of
-      log.md for context.
-    - Promotes candidate people from "Candidates" section to "Active" in
-      wiki/people/allowlist.md.
-    - Calls wiki-decide when user wants to rewrite a draft ADR the cron filed.
-    - Updates wiki/.wiki-source-hashes.json when user marks a drifted source
-      as "reviewed without re-distill" (per ADR-003).
-    - Hand off to wiki-query if the user wants to drill into a project page
-      mentioned in the inbox.
+  Walk the user through what the nightly wiki run surfaced in inbox.md (candidate people to allowlist, decisions in flight, conflicts, source drift), apply or reject each item, and summarise the rest of the run. Use for "morning wiki", "what did the wiki do overnight", "triage the wiki inbox", "any wiki updates", "what's in the wiki inbox". Not for questions about wiki content (wiki-query) or filing a new source (wiki-ingest).
 ---
 
-## Paths (single point of change for porting)
+`$WIKI_ROOT` = `<WIKI_ROOT>`. Use absolute paths in tool calls; run scripts from `$WIKI_ROOT`.
 
-`$WIKI_ROOT` = `<WIKI_ROOT>`
-`$DOCS_ROOT` = `<DOCS_ROOT>` (symlinked at `$WIKI_ROOT/sources/docs`)
+FIRST: read `$WIKI_ROOT/CLAUDE.md`. Hard rules 5 and 6 decide who gets a people page and how people-page text is handled.
 
-Operational paths below use the `$WIKI_ROOT` / `$DOCS_ROOT` placeholders; expand them
-to the absolute paths above when calling tools (Read/Write/Bash need absolute paths).
-To relocate the wiki, change only these two lines. (Bare relative paths like
-`wiki/people/allowlist.md` are relative to `$WIKI_ROOT` as described in `$WIKI_ROOT/CLAUDE.md`.)
+The owner invoked this skill on their own wiki, so quoting people-page text inside this session is fine. That text leaves the wiki (Slack, PR, doc) only after the owner confirms.
 
-**Symlink gotcha:** `sources/docs/` is a symlink to `$DOCS_ROOT`. If you search
-across `sources/` (e.g. to cross-reference an inbox item against existing docs),
-use `grep -R` (capital) or search `$DOCS_ROOT/` directly — `grep -r` (lowercase)
-silently skips symlinked subtrees.
+## 1. Read
 
----
+Read `$WIKI_ROOT/inbox.md` and the last 3 days of `$WIKI_ROOT/log.md` (`grep -n '^## \[' log.md | tail -40`, then read from the right line). No `inbox.md`: say no nightly run has completed yet and stop.
 
-FIRST: Read `$WIKI_ROOT/CLAUDE.md` before doing
-anything. The wiki schema, page templates, and hard rules — especially #5
-(people allowlist) and #6 (sensitivity-aware querying) — are defined there.
-Follow them strictly.
+## 2. Summarise the FYI sections
 
-> **Note:** `wiki-decide` and `wiki-capture` are referenced below as handoff targets but are
-> **not shipped in this kit** (it ships query / ingest / inbox / bootstrap / eval). Where
-> this skill says "hand to wiki-decide" / "invoke wiki-decide", instead edit the ADR / file the
-> decision yourself per the templates in your wiki's `CLAUDE.md`. Do **not** try to invoke them.
+Run health, "Slack distill", "PR ingest", "Meeting notes ingested", "Captured from sessions", "Org signals that may impact you" and "Upcoming (next 7 days)" need no answer. Summarise them in a few lines. Call out an org signal or a skipped pass that needs the owner to act.
 
-## Purpose
+**People pages the run changed (hard rule 6).** The run reports these only as a count, so list them: `find $WIKI_ROOT/wiki/people -name '*.md' ! -name allowlist.md -mtime -3`. For each, show the Relationship and Politics / nav notes sections and ask: keep or rewrite? Write the owner's wording on a rewrite.
 
-Sit between the autonomous nightly cron and the user. The cron's job is to
-PROPOSE; this skill's job is to COMMIT or REJECT each proposal item-by-item.
-Without this triage step, inbox.md silently accumulates entropy and the cron's
-work goes unread.
+## 3. Walk the items that need an answer
 
-## Behavior
+Items under "Needs review" carry ids from `scripts/inbox_items.py`; list them with `python3 scripts/inbox_items.py list --cat <cat>`. If the script is missing, the items are plain bullets: apply the same answers by hand and skip the script calls. Take one section at a time and get the owner's answer on each item before acting on it.
 
-### Step 1 — Read inbox.md
-Open `$WIKI_ROOT/inbox.md`. If it doesn't exist or is
-empty: tell the user "no overnight run has completed yet — the wiki-nightly
-cron runs daily at 04:09 local" and stop.
+**Candidate people (`person`, hard rule 5).** Show handle, role (look it up with Slack user search if needed) and runs seen. Ask: promote, skip or block?
+- Promote: add the handle's line to the right Active tier in `wiki/people/allowlist.md` and mark its Candidates bullet `promoted YYYY-MM-DD`, keeping the bullet's notes; then `inbox_items.py answer <id> yes` and `done <id>`.
+- Block: `answer <id> no` (suppressed for 60 days).
+- Skip: leave it; it expires after 14 days without a new sighting.
 
-### Step 2 — Load context
-Read the last 3 days of `wiki/log.md` to understand what the cron has been
-doing recently. This grounds your triage in trends, not just one snapshot.
+**Decisions.** For a decision page the run filed, show it and ask: keep, rewrite or delete? Delete removes the file and its `index.md` line. For an `adr` item, show its question and refs and ask: file now, later or drop?
+- File now: write `wiki/decisions/<YYYY-MM-DD>-<key>.md` from the decision template in CLAUDE.md, add it to `index.md`, then `answer <id> yes` and `done <id>`.
+- Later: `answer <id> later`. Drop: `answer <id> no`; it will not come back.
 
-### Step 3 — Parse inbox into sections
-Per ADR-001 + ADR-003 + ADR-006 the cron writes these sections (some may be absent):
-- **Slack distill** — N threads scanned, M pages updated (or "skipped: MCP unavailable")
-- **Org signals that may impact you** (ADR-006) — impact-filtered hits from announcement channels. FYI/awareness — usually no triage action, but flag to the user if any look like they need a response (e.g., a code freeze affecting their repos).
-- **PR ingest** — PRs snapshotted with one-line summaries
-- **Sources changed since last sync** — drift flags per ADR-003 (page + source pair)
-- **Upcoming (next 7 days)** (ADR-006) — calendar prep view. FYI; no triage action.
-- **Needs review** — draft decisions filed, candidate people surfaced, contradictions noticed
+**Conflicts (`conflict`).** Show the two readings side by side with their sources. Ask which is right, or whether it is a real fork that needs a decision page. Apply the fix, then `answer <id> yes` and `done <id>`; or `answer <id> no`.
 
-### Step 4 — Walk each section with the user
+**Open asks (`ask`).** Show the question and its PR. `answer <id> yes|no|later` as the owner says.
 
-Surface ONE section at a time. Don't dump the whole inbox in one block — let
-the user respond per item.
+**Source drift ("Sources changed since last sync").** For each page and source, show the page's Status and one line on what changed in the source. Ask: update the page now, mark reviewed, or defer?
+- Update now: re-read the source and update the page as in wiki-ingest step 2.
+- Mark reviewed: nothing to write. The nightly stored the new hash when it flagged the pair, so the flag does not repeat.
+- Defer: add a dated line to the page's Open questions naming the changed source. The next run overwrites `inbox.md` and does not flag the pair again, so the page is where the deferral survives.
 
-#### Candidate people (per ADR-002 allowlist)
-For each candidate:
-- Show name + Slack handle + role (from slack_search_users if needed) + how
-  often they were mentioned this week
-- Ask: "promote to allowlist, skip, or block?"
-- If promote: edit `wiki/people/allowlist.md` — move from Candidates section
-  to the appropriate Active tier
-- If skip / block: leave in Candidates for now (or remove if the user wants)
-- If `$WIKI_ROOT/scripts/inbox_items.py` is installed, keep its tracker in
-  step: find the handle's id with `python3 scripts/inbox_items.py list --cat person`.
-  After a promote run `answer <id> yes` then `done <id>`; after a block run
-  `answer <id> no`.
+Do not edit `.wiki-source-hashes.json` by hand in any of these steps.
 
-#### Source drift flags (per ADR-003)
-For each (page, source) pair:
-- Show the wiki page summary + a 1-line "what changed in the source" if
-  possible (read source diff if cheap)
-- Ask: "re-distill the page (defer to wiki-capture/wiki-ingest), mark as
-  reviewed without re-distill (update hash baseline), or defer until later?"
-- If "mark reviewed": update `wiki/.wiki-source-hashes.json` to the current
-  hash so the page stops re-firing the drift flag
-- If "re-distill": queue for the user (note in summary; actual re-distill is
-  a future skill)
+## 4. Rewrite inbox.md
 
-#### Draft decisions
-For each draft ADR the cron filed:
-- Show the body
-- Ask: "accept as-is, rewrite (hand to wiki-decide), or delete?"
-- If accept: leave the file in place, optionally add tags
-- If rewrite: invoke wiki-decide (or just edit directly with user input)
-- If delete: rm the file and append a log entry noting the rejection
+Overwrite `inbox.md` with `# Wiki inbox — last triaged YYYY-MM-DD HH:MM` and a "Needs review" section holding the output of `python3 scripts/inbox_items.py render`. Items not reached stay open in the script. If the owner stops partway, keep every untouched item.
 
-#### Contradictions noticed
-For each:
-- Show both conflicting pages side-by-side (relevant excerpts)
-- Ask: "which is correct, or is this a real fork worth its own ADR?"
-- Apply the user's verdict
+## 5. Log and lint
 
-### Step 5 — Sensitivity discipline (ADR-002 hard rule #6)
-The user invoked this skill on their own wiki — quoting politics text in the
-triage UI is fine. BUT:
-- If a draft Slack reply or PR body was generated overnight (rare but possible
-  in future cron extensions), apply the hard rule #6 mask before surfacing
-- Newly-added Politics/nav notes from overnight distill are FLAGGED explicitly
-  so user can confirm: "the cron added these politics notes to alex-reed.md
-  overnight — confirm or rewrite?"
-
-### Step 6 — Clear processed items
-OVERWRITE `inbox.md` with what's left:
-- Items the user explicitly deferred (with a "deferred" marker)
-- A header: `# Inbox — last triaged YYYY-MM-DD HH:MM`
-- If nothing's left: just the header
-
-NEVER silently drop items if the user gets interrupted partway through —
-preserve them in inbox.md with a "deferred" marker so next morning's triage
-sees them.
-
-### Step 7 — Log
-Append to `wiki/log.md`:
+Append to `log.md`:
 ```
 ## [YYYY-MM-DD] manual-edit | inbox triage
 
-<N items reviewed: M promoted, K rewritten, L deferred, J deleted>
+<N promoted, M blocked, P people pages rewritten, D decisions filed, C conflicts fixed, R drift reviewed, L deferred>
 ```
-
-## Output format
-
-Conversational walkthrough. End with a summary:
-- N candidate people promoted to allowlist
-- M draft decisions accepted / rewritten / deleted
-- K source-drift flags re-distilled / marked-reviewed / deferred
-- L contradictions resolved
-
-## Things to avoid
-
-- Don't apply changes without user confirmation per item. Triage means asking,
-  not autonomous action.
-- Don't auto-re-distill drifted pages — that's a separate future skill
-  (`wiki-rerun-distill`); for now, surface and defer.
-- Don't silently lose items. If interrupted, deferred items must survive in
-  inbox.md until next triage.
-- Don't quote politics-section text into anything that will leave the wiki
-  without explicit confirmation per ADR-002.
-- Don't dump the whole inbox at once. Per-section walkthrough only.
+Run `python3 scripts/lint.py` and fix what it reports. Done when lint exits 0.

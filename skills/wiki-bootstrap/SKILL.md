@@ -1,44 +1,7 @@
 ---
 name: wiki-bootstrap
-description: |
-  PURPOSE: Stand up a brand-new LLM wiki from scratch in an empty directory and loop
-  it to convergence — an idempotent, domain-portable greenfield bootstrap. It scans a
-  source corpus, interviews for the rest, then fans out (BFS over the page link graph)
-  to draft and adversarially verify pages, re-running until the gap scan comes back
-  clean. It reproduces the proven wiki schema (CLAUDE.md + page templates) with a
-  freshly-generated Configuration block, so it works for any team/project/domain.
-
-  TRIGGER PHRASES (use this skill whenever the user says any of these, even loosely):
-    "bootstrap a wiki" / "wiki bootstrap" / "/wiki-bootstrap"
-    "build a wiki from scratch" / "build the wiki for the first time"
-    "stand up a new wiki" / "create a new wiki" / "initialize a wiki" / "scaffold a wiki"
-    "set up a wiki for <project / team / domain>"
-    "loop on the wiki to make it better" / "converge the wiki" / "keep improving the wiki"
-    "rebuild my wiki from these docs"
-
-  ALSO TRIGGERS ON (implicit — fire even if the user doesn't say 'bootstrap'):
-    - User points at an empty / near-empty directory plus a folder of docs (PRDs, TDDs,
-      design docs) and wants a knowledge wiki built out of them.
-    - User wants to replicate the existing wiki's structure for a different team,
-      project area, or domain.
-    - User asks to flesh out / fill in a freshly-created wiki that is still mostly empty.
-
-  DO NOT TRIGGER WHEN:
-    - User wants to ingest ONE source into an already-built wiki → that's wiki-ingest.
-    - User is asking a question about wiki content → that's wiki-query.
-    - User is triaging the nightly cron's overnight output → that's wiki-inbox.
-    - User wants to rewrite / re-lint the existing wiki's CURATED PROSE in place — out of
-      scope; this skill NEVER overwrites existing content. (It CAN additively extend an
-      existing wiki — create missing pages + fill empty sections — but for a single-source
-      update prefer wiki-ingest, and for triaging cron output prefer wiki-inbox.)
-
-  WORKS WITH:
-    - Reuses wiki-ingest's source-type detection during the scan.
-    - Obeys the reference wiki's conventions: log-tail idempotency (the log is the record; any state file is rebuilt from it),
-      source-hash skip, the 5-block skill-description format, and the people-allowlist +
-      sensitivity gates (hard rules #5/#6).
-    - Invokes the Workflow tool (workflow.js) for the fan-out. Invoking THIS skill is the
-      orchestration opt-in — you do not need the user to separately say "use a workflow".
+description: Stand up a new LLM wiki from a folder of source docs, or fill missing pages in an existing one without touching curated text, looping until the gap scan is clean. Typed as /wiki-bootstrap.
+disable-model-invocation: true
 ---
 
 ## Paths
@@ -75,8 +38,8 @@ Two things never bend, because they are the wiki's trust contract:
 - **Sensitivity is gated (hard rule #6).** `sensitivity:high` content is never auto-written
   or auto-rewritten; it is surfaced for manual review.
 
-There is **no git** anywhere — the wiki is plain local markdown. The revert net is a
-filesystem snapshot taken before each pass (`scratch/snapshots/<ts>/`), pruned to the last N.
+The revert net is a filesystem snapshot taken before each pass (`scratch/snapshots/<ts>/`),
+pruned to the last N. It works with or without git in the target.
 
 ## SAFETY — never overwrite, ever
 
@@ -143,7 +106,8 @@ wiki-inbox; only proceed additively when the user wants it.
    both 0 on a re-run, the wiki is already converged — skip to "Done".
 
 ### Phase 2–3 — Fan-out pass (Workflow)
-7. Invoke the **Workflow** tool with `scriptPath: "$SKILL_DIR/workflow.js"` and `args`:
+7. Invoke the **Workflow** tool with `scriptPath: "$SKILL_DIR/workflow.js"` and `args`. The user
+   typing `/wiki-bootstrap` is the opt-in to this multi-agent run; no separate "use a workflow" is needed.
    ```json
    {
      "target": "<abs $TARGET>",

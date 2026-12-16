@@ -95,7 +95,7 @@ class InboxItemsTest(unittest.TestCase):
     def test_later_no_retracts_unapplied_yes(self):
         self.person_asked()
         self.run_cmd("answer", "w1", "yes", "--ts", "100.0", "--date", "2026-11-10")
-        posts = self.run_cmd("open-posts")[0]
+        posts = self.run_cmd("open-posts", "--date", "2026-11-10")[0]
         self.assertEqual([p["ids"] for p in posts], [["w1"]])
         res, _ = self.parse([{"user": OWNER, "ts": "101.0", "text": "w1 yes"},
                              {"user": OWNER, "ts": "102.0", "text": "actually w1 no"}])
@@ -103,7 +103,7 @@ class InboxItemsTest(unittest.TestCase):
         out, _ = self.run_cmd("answer", "w1", "no", "--ts", "100.0", "--date", "2026-11-11")
         self.assertEqual(out["retracted"], "yes")
         self.assertEqual(self.pending_ids(), [])
-        self.assertEqual(self.run_cmd("open-posts")[0], [])
+        self.assertEqual(self.run_cmd("open-posts", "--date", "2026-11-10")[0], [])
 
     def test_short_verdict_needs_a_word_boundary(self):
         self.person_asked()
