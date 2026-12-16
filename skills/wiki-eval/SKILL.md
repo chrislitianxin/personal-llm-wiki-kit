@@ -1,29 +1,6 @@
 ---
 name: wiki-eval
-description: |
-  Run the wiki's held-out eval. A fresh wiki-only agent answers each question
-  in wiki/eval/questions.jsonl. Each answer is graded on accuracy, page-hit
-  and the sensitivity gate, and the run is recorded in wiki/eval/scores.md
-  and log.md.
-
-  TRIGGER PHRASES (explicit invocation only):
-    "/wiki-eval"                    every question, records the run
-    "/wiki-eval q014 q016"          a subset by id
-    "/wiki-eval q014 --dry-run"     prints results, writes nothing
-
-  ALSO TRIGGERS ON:
-    - Nothing. A run spends about 360K subagent tokens per question, so it
-      runs only when typed.
-
-  DO NOT TRIGGER WHEN:
-    - The user asks a question about wiki content: that's wiki-query.
-    - The user means evals of the product they build: those measure the
-      product, not the wiki.
-    - The user wants a wiki health check: run scripts/lint.py.
-
-  WORKS WITH:
-    - Measures what wiki-query relies on: CLAUDE.md, index.md, the pages.
-    - Lists stale answer keys for the owner. questions.jsonl is edited by hand.
+description: Run the wiki's held-out question eval. Typed as /wiki-eval [ids] [--dry-run].
 disable-model-invocation: true
 argument-hint: "[q001 q014 ...] [--dry-run]"
 ---

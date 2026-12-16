@@ -133,7 +133,7 @@ the symlink problem. Without it, the skills fall back to `grep -R`. See INSTALL.
 
 | Skill | Purpose | Trigger |
 |---|---|---|
-| `wiki-bootstrap` | Stand up a new wiki in an empty folder; idempotent BFS over the page link graph. `SETUP.md` covers a fresh machine | `/wiki-bootstrap` |
+| `wiki-bootstrap` | Stand up a new wiki in an empty folder; idempotent BFS over the page link graph. `SETUP.md` covers a fresh machine | `/wiki-bootstrap` (typed only) |
 | `wiki-ingest` | Snapshot one source (Confluence, Drive, local file, pasted text) and update the pages it touches | `/wiki-ingest <url>` |
 | `wiki-query` | Answer from the wiki, with the sensitivity gate; routes priorities to `now.md` and "where is X" to `locators.md` | `/wiki-query <q>` |
 | `wiki-inbox` | Triage the nightly's inbox item by item | `/wiki-inbox` |

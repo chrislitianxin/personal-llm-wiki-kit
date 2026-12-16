@@ -281,5 +281,6 @@ Check `$WIKI_ROOT/index.md` — it's the catalog the skill reads first. If empty
 re-run `/wiki-bootstrap`.
 
 **Source drift flags keep re-firing on a page.**
-The `.wiki-source-hashes.json` baseline is stale. In `/wiki-inbox` triage,
-choose "mark reviewed" — that rebaselines the hash.
+The nightly's drift pass stores the new hash when it flags a pair, so a flag that
+repeats means that pass did not write `.wiki-source-hashes.json` back. Check the
+nightly's log entry for a PASS 3 error. Do not edit the file by hand.
