@@ -22,7 +22,7 @@ Commands:
   render [--date D]                markdown for the inbox (ids + ages)
   top [--n 3] [--date D]           the decisions to put in the morning debrief
   asked --channel C --ts T --ids w1,w2 [--date D]
-  open-posts                       debrief posts that still have open answers
+  open-posts [--date D]            debrief posts that still have open answers
   parse-replies < replies.json     map the owner's thread replies to answers
   answer ID VERDICT [--ts T] [--date D]   VERDICT: yes | no | later
   pending                          answered-yes / ready items to apply
@@ -501,7 +501,7 @@ VERDICTS = {"y": "yes", "n": "no", "skip": "later", "yes": "yes", "no": "no", "l
 
 
 def cmd_open_posts(store, args):
-    d = dt.date.today().isoformat()
+    d = today(args).isoformat()
     out = []
     for a in store.data["asked"]:
         if days(a["date"], d) > OPEN_POST_DAYS:
@@ -746,7 +746,7 @@ def main():
     p = sub.add_parser("list")
     p.add_argument("--cat", choices=CATS)
     p.add_argument("--all", action="store_true")
-    sub.add_parser("open-posts")
+    sub.add_parser("open-posts").add_argument("--date")
     sub.add_parser("parse-replies")
     sub.add_parser("pending")
     p = sub.add_parser("done")

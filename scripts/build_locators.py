@@ -22,13 +22,21 @@ The claude.ai artifact list comes from two places:
      every Artifact publish, Artifact list result and Claude Docs create.
      Parsed incrementally into <cache>/transcripts.json. Sessions whose prompts
      match the sensitivity filter contribute nothing. The cache records a hash
-     of the filter source; any change to the filter discards it and rescans.
+     of the filter source and the people allowlist it reads; any change to
+     either discards it and rescans.
 
-Exit codes: 0 built (or unchanged), 1 failed (page left as it was), 3 another
-build holds the lock.
+Exit codes: 0 built (or unchanged), 1 failed (page left as it was), 2 the
+session filter would read another wiki's people allowlist, 3 another build
+holds the lock.
 """
 import argparse, fcntl, glob, hashlib, html, json, os, re, shutil, subprocess, sys, tempfile, time
 from datetime import datetime
+
+for _i, _arg in enumerate(sys.argv):
+    if _arg.startswith("--wiki-root="):
+        os.environ["WIKI_ROOT"] = _arg.split("=", 1)[1]
+    elif _arg == "--wiki-root" and _i + 1 < len(sys.argv):
+        os.environ["WIKI_ROOT"] = sys.argv[_i + 1]
 
 HOME = os.path.expanduser("~")
 CACHE_BASE = os.path.join(HOME, ".cache", "wiki-locators")
@@ -444,13 +452,19 @@ def project_links(projects):
 try:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from capture_sessions import sensitive_match as _sensitive_match, SKIP_SKILLS as _SKIP_SKILLS, \
-        human_prompt as _human_prompt, skill_of as _skill_of
+        human_prompt as _human_prompt, skill_of as _skill_of, WIKI as _FILTER_WIKI
     FILTER = "capture_sessions"
-    try:
-        _src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "capture_sessions.py"), "rb").read()
-    except OSError:
-        _src = b""
-except Exception:
+    _src = "|".join([os.environ.get("CAPTURE_ALLOW_EMPTY_ALLOWLIST", ""), os.environ.get("CAPTURE_SKIP_SKILLS", ""),
+                     os.environ.get("WIKI_OWNER_NAME", "")]).encode()
+    for _p in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "capture_sessions.py"),
+               os.path.join(_FILTER_WIKI, "wiki/people/allowlist.md")):
+        try:
+            _src += open(_p, "rb").read()
+        except OSError:
+            pass
+except ModuleNotFoundError as _e:
+    if _e.name != "capture_sessions":
+        raise
     _SENSITIVE = re.compile(
         r"perf(ormance)?[- ](review|cycle|rating|calibration)|self[- ](assessment|evaluation)|review cycle"
         r"|promotion|promo (packet|case|doc)|brag doc|\b360\b|peer feedback|feedback (for|about)|career"
@@ -466,6 +480,7 @@ except Exception:
         m = re.search(r"skills/([\w-]+)", t[:300]) or re.search(r"<command-name>/?([\w:-]+)</command-name>", t)
         return m.group(1).split(":")[-1] if m else None
     FILTER = "builtin"
+    _FILTER_WIKI = None
     _src = _SENSITIVE.pattern.encode() + repr(sorted(_SKIP_SKILLS)).encode()
 FILTER_ID = f"{FILTER}:{hashlib.sha1(_src).hexdigest()[:10]}"
 
@@ -791,6 +806,10 @@ def main():
                     help="seconds to spend parsing new transcripts (0 = no limit); the rest wait for the next run")
     ap.add_argument("--dry-run", action="store_true", help="print the page instead of writing it")
     a = ap.parse_args()
+    if _FILTER_WIKI and os.path.realpath(_FILTER_WIKI) != os.path.realpath(a.wiki_root):
+        print(f"build_locators: the session filter reads the people allowlist of {_FILTER_WIKI}, not "
+              f"{a.wiki_root}; set WIKI_ROOT to the wiki you build for", file=sys.stderr)
+        sys.exit(2)
     set_cache(a.wiki_root)
     held = lock()
     try:
