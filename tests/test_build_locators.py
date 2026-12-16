@@ -17,7 +17,9 @@ def make_wiki(root, names):
     with open(os.path.join(root, "index.md"), "w") as f:
         f.write("# Index\n")
     with open(os.path.join(root, "wiki", "people", "allowlist.md"), "w") as f:
-        f.write("# Allowlist\n\n## Active\n\n" + "".join(f"- {n.lower().replace(' ', '-')} — {n}\n" for n in names))
+        f.write("# People allowlist\n\n## Active\n\n"
+                + "".join(f'- U0{i} {n.lower().replace(" ", "-")} "{n}" — engineer\n' for i, n in enumerate(names))
+                + "\n## Candidates\n\n- `kim-poe` — seen 3 times\n")
     for s in ("build_locators.py", "capture_sessions.py"):
         shutil.copy(os.path.join(SCRIPTS, s), os.path.join(root, "scripts", s))
 
@@ -37,8 +39,8 @@ class BuildLocatorsRoot(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp)
 
-    def run_script(self, wiki, *args, wiki_root_env=None):
-        env = dict(self.env)
+    def run_script(self, wiki, *args, wiki_root_env=None, **extra_env):
+        env = dict(self.env, **extra_env)
         if wiki_root_env:
             env["WIKI_ROOT"] = wiki_root_env
         p = subprocess.run([sys.executable, os.path.join(wiki, "scripts", "build_locators.py"), *args, "--dry-run"],
@@ -70,8 +72,48 @@ class BuildLocatorsRoot(unittest.TestCase):
     def test_allowlist_edit_changes_filter_id(self):
         before = self.run_script(self.a)[1]
         with open(os.path.join(self.a, "wiki", "people", "allowlist.md"), "a") as f:
-            f.write("- kim-poe — Kim Poe\n")
+            f.write("- `lee-moe` — seen 3 times\n")
         self.assertNotEqual(self.run_script(self.a)[1], before)
+
+    def test_note_edit_keeps_filter_id(self):
+        before = self.run_script(self.a)[1]
+        path = os.path.join(self.a, "wiki", "people", "allowlist.md")
+        with open(path) as f:
+            text = f.read()
+        with open(path, "w") as f:
+            f.write(text.replace("seen 3 times", "seen 3 times; promoted 2026-12-16"))
+        self.assertEqual(self.run_script(self.a)[1], before)
+
+    def test_env_changes_filter_id(self):
+        base = self.run_script(self.a)[1]
+        self.assertNotEqual(self.run_script(self.a, CAPTURE_SKIP_SKILLS="some-skill")[1], base)
+        self.assertNotEqual(self.run_script(self.a, CAPTURE_ALLOW_EMPTY_ALLOWLIST="1")[1], base)
+        self.assertNotEqual(self.run_script(self.a, WIKI_OWNER_NAME="Alex Doe")[1], base)
+        with open(os.path.join(self.a, "scripts", "capture_sessions.py"), "a") as f:
+            f.write("\n# rule change\n")
+        self.assertNotEqual(self.run_script(self.a)[1], base)
+
+    def test_filter_id_does_not_depend_on_hash_seed(self):
+        with open(os.path.join(self.a, "wiki", "people", "allowlist.md"), "a") as f:
+            f.write('- U09 alice-smith "Alice Smith" — engineer\n- `alice-smith` — seen 3 times\n')
+        ids = {self.run_script(self.a, PYTHONHASHSEED=str(seed))[1] for seed in range(1, 9)}
+        self.assertEqual(len(ids), 1, ids)
+
+    def test_missing_flag_value_is_a_usage_error(self):
+        code, _, err = self.run_script(self.a, "--wiki-root")
+        self.assertEqual(code, 2, err)
+
+    def test_without_capture_sessions_uses_builtin_filter(self):
+        os.remove(os.path.join(self.a, "scripts", "capture_sessions.py"))
+        code, fid, err = self.run_script(self.a, wiki_root_env=self.b)
+        self.assertEqual(code, 0, err)
+        self.assertTrue(fid.startswith("builtin:"), fid)
+
+    def test_broken_capture_sessions_fails_closed(self):
+        with open(os.path.join(self.a, "scripts", "capture_sessions.py"), "w") as f:
+            f.write("import no_such_dep\n")
+        code, _, err = self.run_script(self.a)
+        self.assertEqual(code, 1, err)
 
 
 if __name__ == "__main__":
