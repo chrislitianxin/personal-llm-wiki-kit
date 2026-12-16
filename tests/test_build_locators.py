@@ -88,6 +88,16 @@ class BuildLocatorsRoot(unittest.TestCase):
         base = self.run_script(self.a)[1]
         self.assertNotEqual(self.run_script(self.a, CAPTURE_SKIP_SKILLS="some-skill")[1], base)
         self.assertNotEqual(self.run_script(self.a, CAPTURE_ALLOW_EMPTY_ALLOWLIST="1")[1], base)
+        self.assertNotEqual(self.run_script(self.a, WIKI_OWNER_NAME="Alex Doe")[1], base)
+        with open(os.path.join(self.a, "scripts", "capture_sessions.py"), "a") as f:
+            f.write("\n# rule change\n")
+        self.assertNotEqual(self.run_script(self.a)[1], base)
+
+    def test_filter_id_does_not_depend_on_hash_seed(self):
+        with open(os.path.join(self.a, "wiki", "people", "allowlist.md"), "a") as f:
+            f.write('- U09 alice-smith "Alice Smith" — engineer\n- `alice-smith` — seen 3 times\n')
+        ids = {self.run_script(self.a, PYTHONHASHSEED=str(seed))[1] for seed in range(1, 9)}
+        self.assertEqual(len(ids), 1, ids)
 
     def test_missing_flag_value_is_a_usage_error(self):
         code, _, err = self.run_script(self.a, "--wiki-root")

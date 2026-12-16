@@ -455,7 +455,7 @@ try:
         human_prompt as _human_prompt, skill_of as _skill_of, WIKI as _FILTER_WIKI, NAMES as _FILTER_NAMES
     FILTER = "capture_sessions"
     _src = "|".join([os.environ.get("CAPTURE_ALLOW_EMPTY_ALLOWLIST", ""), os.environ.get("CAPTURE_SKIP_SKILLS", ""),
-                     "\n".join(_FILTER_NAMES)]).encode()
+                     "\n".join(sorted(_FILTER_NAMES))]).encode()
     try:
         _src += open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "capture_sessions.py"), "rb").read()
     except OSError:
