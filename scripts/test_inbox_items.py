@@ -195,6 +195,8 @@ class InboxItemsTest(unittest.TestCase):
         out = self.upsert([{"cat": "adr", "key": "g", "question": "File?", "refs": {"prs": ["see the PR"]}}],
                           "2026-11-01")
         self.assertEqual(out[0]["unparsed_refs"], ["see the PR"])
+        listed = self.run_cmd("list")[0][0]
+        self.assertEqual((listed["question"], listed["refs"]), ("File?", {"pages": [], "prs": [], "unparsed": ["see the PR"]}))
         for d in ("2026-11-02", "2026-11-03"):
             self.upsert([{"cat": "adr", "key": "g"}], d)
         self.assertEqual(self.run_cmd("top", "--date", "2026-11-04")[0], [])

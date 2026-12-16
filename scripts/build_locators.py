@@ -22,8 +22,8 @@ The claude.ai artifact list comes from two places:
      every Artifact publish, Artifact list result and Claude Docs create.
      Parsed incrementally into <cache>/transcripts.json. Sessions whose prompts
      match the sensitivity filter contribute nothing. The cache records a hash
-     of the filter source and the people allowlist it reads; any change to
-     either discards it and rescans.
+     of the filter source and the names it reads from the people allowlist;
+     any change to either discards it and rescans.
 
 Exit codes: 0 built (or unchanged), 1 failed (page left as it was), 3 another
 build holds the lock, 4 the session filter would read another wiki's people
@@ -452,16 +452,14 @@ def project_links(projects):
 try:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from capture_sessions import sensitive_match as _sensitive_match, SKIP_SKILLS as _SKIP_SKILLS, \
-        human_prompt as _human_prompt, skill_of as _skill_of, WIKI as _FILTER_WIKI
+        human_prompt as _human_prompt, skill_of as _skill_of, WIKI as _FILTER_WIKI, NAMES as _FILTER_NAMES
     FILTER = "capture_sessions"
     _src = "|".join([os.environ.get("CAPTURE_ALLOW_EMPTY_ALLOWLIST", ""), os.environ.get("CAPTURE_SKIP_SKILLS", ""),
-                     os.environ.get("WIKI_OWNER_NAME", "")]).encode()
-    for _p in (os.path.join(os.path.dirname(os.path.abspath(__file__)), "capture_sessions.py"),
-               os.path.join(_FILTER_WIKI, "wiki/people/allowlist.md")):
-        try:
-            _src += open(_p, "rb").read()
-        except OSError:
-            pass
+                     "\n".join(_FILTER_NAMES)]).encode()
+    try:
+        _src += open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "capture_sessions.py"), "rb").read()
+    except OSError:
+        pass
 except ModuleNotFoundError as _e:
     if _e.name != "capture_sessions":
         raise
