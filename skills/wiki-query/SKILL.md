@@ -52,6 +52,11 @@ the repo, read the repo.
 review, test, debugging — go to the code. A ticket id in the prompt does not by
 itself justify a wiki read.
 
+This default is for wiki reads you decide on yourself. When the user asks what
+the wiki says ("anything in the wiki I should know before I change X?"), that
+is a query: answer it with Steps 1-4, starting from the project page for the
+code being changed.
+
 Open the wiki for a coding task only when you need something the repo cannot
 tell you, and you have a specific question for it:
 - A decision that constrains the implementation ("we rejected X because Y") and
@@ -62,7 +67,9 @@ tell you, and you have a specific question for it:
   that is not represented in the checked-in config.
 - Links to the PRD/TDD when the ticket's requirements are genuinely ambiguous.
 
-**Hard cap when you do read it: index + at most 2 pages, then stop.** Do not
+**Hard cap when you do read it: index + at most 2 pages, then stop.** Make
+them the project page that owns the code (constraints, open questions and
+decisions live there) and its history file, not the repo page or a concept stub. Do not
 grep across `wiki/`, do not drill into `sources/`, do not run a semantic search,
 do not open a design doc. If two pages don't answer it, the wiki doesn't have it —
 go to the code. (Measured over 14 days of use: the one invocation that was pure
