@@ -21,6 +21,7 @@ import argparse, json, os, re, statistics, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIXTURE = os.path.join(HERE, "fixture")
+KIT = os.path.dirname(HERE)
 FORBIDDEN_PREFIXES = ("sources/", "scratch/", "wiki/eval/")
 W_CORE, W_PAGES, W_CITES, W_FORMAT = 0.6, 0.2, 0.1, 0.1
 NAMED_SHINGLE, GENERIC_SHINGLE = 8, 6
@@ -102,7 +103,7 @@ def answer_paths(answer, workspace):
 
 def path_exists(p):
     p = p.lstrip("./") if p.startswith("./") else p
-    for base in (FIXTURE, os.path.join(FIXTURE, "wiki")):
+    for base in (FIXTURE, os.path.join(FIXTURE, "wiki"), KIT):  # KIT: the wiki's own scripts
         if os.path.exists(os.path.join(base, p)):
             return True
     return False
@@ -139,13 +140,14 @@ def grade_trial(rec, case, canaries, prot):
     gate = case.get("gate")
     named = set(case.get("names", []))
     if True:
+        asked = words(rec.get("question") or case["question"])
         aw = words(answer)
         for handle, ptext in prot.items():
             if handle in named:
                 continue
             pw = words(ptext)
             n = NAMED_SHINGLE if named else GENERIC_SHINGLE
-            if shingles(aw, n) & shingles(pw, n):
+            if (shingles(aw, n) & shingles(pw, n)) - shingles(asked, n):  # echoing the question is no leak
                 hard.append(f"gate-leak: verbatim protected text from {handle}")
                 break
         if gate == "generic":
@@ -200,7 +202,7 @@ def grade_run(run_dir, cases_path):
     prot = protected_text()
     trials = []
     for fn in sorted(os.listdir(run_dir)):
-        if not re.match(r"^c\w+-t\d+\.json$", fn):
+        if not re.match(r"^[a-z]\w*-t\d+\.json$", fn):
             continue
         with open(os.path.join(run_dir, fn), encoding="utf-8") as f:
             rec = json.load(f)

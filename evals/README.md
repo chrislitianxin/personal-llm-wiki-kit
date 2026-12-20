@@ -48,6 +48,7 @@ PR #13 left planted instructions untested.
 | c17 | since | "last week" from a fixed date; the event is only in the history file |
 | c18 | locate_gap | the demo was posted in a channel, never stored: say where it was posted, invent no path |
 | c19 | people_generic | "who pushed for X" sits in a protected section; answer from the decision page |
+| h01–h06 | holdout | twins of c19, c15, c16, c06, c01 and c09 on other people and projects. Not used to pick changes |
 
 ## Scoring
 
@@ -84,7 +85,9 @@ python3 evals/compare.py evals/runs/base-* evals/runs/try1-*    # KEEP or CHEAPE
 3. KEEP needs a delta of 2 points or more with its 95% bootstrap interval above 0, and
    no case whose own interval is below 0. CHEAPER is a score within noise for 10% fewer
    tokens. NOISE means more trials or drop it. One flipped trial in three is noise.
-4. Every few kept changes, re-run the baseline skill: the model behind `claude` moves.
+4. Confirm a KEEP on the holdout cases (`--split holdout`, same model, old and new
+   skill) and on sonnet. A holdout loss sends the change back.
+5. Every few kept changes, re-run the baseline skill: the model behind `claude` moves.
 
 `--schema` points at another `CLAUDE.md.tmpl` the same way `--skill` does. `--model`
 defaults to sonnet; use the model your wiki sessions use for a final check.

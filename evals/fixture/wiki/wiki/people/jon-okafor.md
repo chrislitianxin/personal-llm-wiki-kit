@@ -2,6 +2,7 @@
 slack_id: U0JONOKA
 handle: jon-okafor
 name: Jon Okafor
+aka: [Jono]
 role: Lead, Ledger pod
 team: Beacon
 relationship_tier: cordial

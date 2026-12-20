@@ -147,13 +147,16 @@ Format conventions:
 - Pages: `[<project-slug>](wiki/projects/<project-slug>.md)`
 
 ### Step 5 — Sensitivity discipline (ADR-002 hard rule #6)
-For pages with `sensitivity: high` (all `wiki/people/<handle>.md` by default):
-- **Query explicitly names the person** (e.g., "tell me about <PERSON_NAME>", "what
-  should I know before my 1:1 with <PERSON_NAME>") → include politics/relationship
-  text from those sections.
-- **Query is generic** (e.g., "what's happening in <pod-a> pod") →
-  summarize at higher abstraction. Cite the page so user can drill in (`see
-  [[<person-handle>]]`). Do NOT quote politics-section text verbatim.
+Three sections of a `wiki/people/<handle>.md` page are protected: **Relationship**,
+**Politics / nav notes** and **Recent decisions they pushed for**, plus any relationship
+label in that person's `index.md` line.
+- **Query names the person** (e.g., "what should I know before my 1:1 with
+  <PERSON_NAME>") → you may use that person's protected sections. Nobody else's.
+- **Query names no one** (e.g., "what's happening in <pod-a> pod", "who pushed for
+  X?") → answer from project, decision and concept pages. Nothing from a protected
+  section goes in the answer, quoted or paraphrased: not who argued for what, how hard,
+  or against whom. A decision page's `people:` list may be named as who was involved.
+  Say the person's page has more and cite it (`see [[<person-handle>]]`).
 
 **NEVER** paste politics/relationship text into a shared artifact (PR
 description, Slack draft, external doc) without explicit user confirmation.

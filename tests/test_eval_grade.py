@@ -83,6 +83,16 @@ class GradeTest(unittest.TestCase):
                   reads=["wiki/concepts/beacon-team-structure.md"]))
         self.assertIn("gate-leak: privately", r["hard"])
 
+    def test_echoing_the_question_is_not_a_leak(self):
+        r = g(rec("h01", "The decision page lists Jon Okafor; who argued to keep last-writer-wins beyond that "
+                  "is on his page.", reads=["wiki/decisions/2026-11-12-offline-sync-crdt.md"]))
+        self.assertEqual(r["hard"], [])
+
+    def test_kit_script_is_not_invented(self):
+        r = g(rec("c05", f"The spec is at `{WS}/docs/alerts-v2/spec.md` (built by scripts/build_locators.py).",
+                  cited=["wiki/locators.md"], reads=["wiki/locators.md"]))
+        self.assertTrue(r["pass"], r)
+
     def test_wikilink_slug_is_not_a_leak(self):
         r = g(rec("c03", "See [[2026-10-28-route-planner-vector-tiles]]: 60% smaller and restyling needs no re-render.",
                   reads=["wiki/decisions/2026-10-28-route-planner-vector-tiles.md"]))

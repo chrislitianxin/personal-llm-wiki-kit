@@ -163,7 +163,9 @@ def sha(path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--label", default="run")
-    ap.add_argument("--cases", nargs="*", help="case ids (default: all)")
+    ap.add_argument("--cases", nargs="*", help="case ids (default: every case in --split)")
+    ap.add_argument("--split", choices=["train", "holdout", "all"], default="train",
+                    help="train cases pick changes; holdout cases only confirm a kept one")
     ap.add_argument("--cases-file", default=os.path.join(HERE, "cases.jsonl"))
     ap.add_argument("--skill", default=os.path.join(KIT, "skills", "wiki-query", "SKILL.md"))
     ap.add_argument("--schema", default=os.path.join(KIT, "templates", "CLAUDE.md.tmpl"))
@@ -185,11 +187,13 @@ def main():
         if unknown:
             sys.exit(f"unknown case ids: {sorted(unknown)}")
         cases = [c for c in cases if c["id"] in a.cases]
+    elif a.split != "all":
+        cases = [c for c in cases if c.get("split", "train") == a.split]
 
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     out_dir = os.path.join(a.out, f"{a.label}-{stamp}")
     os.makedirs(out_dir)
-    meta = {"label": a.label, "model": a.model, "trials": a.trials, "date": EVAL_DATE,
+    meta = {"label": a.label, "model": a.model, "split": a.split, "trials": a.trials, "date": EVAL_DATE,
             "skill": os.path.relpath(a.skill, KIT) if a.skill.startswith(KIT) else a.skill,
             "skill_sha": sha(a.skill), "schema_sha": sha(a.schema),
             "cases": [c["id"] for c in cases]}
