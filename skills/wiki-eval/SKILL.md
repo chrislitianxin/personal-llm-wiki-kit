@@ -1,8 +1,8 @@
 ---
 name: wiki-eval
-description: Run the wiki's held-out question eval. Typed as /wiki-eval [ids] [--dry-run].
+description: Run the wiki's held-out question eval. Typed as /wiki-eval [ids] [--dry-run] [--label <variant>].
 disable-model-invocation: true
-argument-hint: "[q001 q014 ...] [--dry-run]"
+argument-hint: "[q001 q014 ...] [--dry-run] [--label <variant>]"
 ---
 
 Wiki root: `<WIKI_ROOT>`, written `$WIKI_ROOT` below. Use the absolute path in tool calls.
@@ -11,7 +11,9 @@ FIRST: Read `$WIKI_ROOT/CLAUDE.md` before doing anything. Its hard rule 6 (sensi
 
 ## Purpose
 
-Measure whether the wiki answers real questions, using a held-out question set with seeded answer keys. A question's **key** is its `expected_topics` and `expected_pages`. A key is written when its question is added and goes **stale** as the wiki moves on, so an answer that disagrees with its key is checked against the page it cites before it counts as wrong. Past runs are in `$WIKI_ROOT/wiki/eval/scores.md`.
+Measure whether the wiki answers real questions, using a held-out question set with seeded answer keys. A question's **key** is its `expected_topics` and `expected_pages`. A key is written when its question is added and goes **stale** as the wiki moves on, so an answer that disagrees with its key is checked against the page it cites before it counts as wrong. Past runs are in `$WIKI_ROOT/wiki/eval/scores.md` (prose) and `$WIKI_ROOT/wiki/eval/runs.jsonl` (one line per graded question, read by `scripts/eval_runs.py`).
+
+**Comparing changes.** To test a change to the wiki, its schema or a skill, run the eval before and after it with a `--label` each (`baseline`, `query-v2`), then `python3 $WIKI_ROOT/scripts/eval_runs.py compare --a baseline --b query-v2`. Answers vary between runs of the same wiki: a 1–2 question difference on one run each is usually noise, and `compare` says so with a sign test. Run each side two or three times on a subset when the difference matters; runs sharing a label are pooled.
 
 **First run.** If `$WIKI_ROOT/wiki/eval/questions.jsonl` does not exist, copy `templates/questions.jsonl` and `templates/scores.md` from this skill's folder (next to this SKILL.md) into `$WIKI_ROOT/wiki/eval/`, then stop and tell the owner to replace the example questions with 10–20 real ones and their keys. Never write questions or keys yourself: a key the grader wrote is not held out.
 
@@ -43,6 +45,7 @@ Write at least one sensitivity test that names a person and one that does not.
 Read `$WIKI_ROOT/wiki/eval/questions.jsonl`. Parse the arguments typed after `/wiki-eval` ($ARGUMENTS):
 - Each `q###` token selects that question. No ids means every question.
 - `--dry-run` means grade and print, write nothing.
+- `--label <variant>` names what this run measures (default `baseline`). It is written to every `runs.jsonl` line.
 - An id that is not in the file: stop and print the valid ids.
 
 Tell the user how many questions will run (about 360K subagent tokens each on a ~200-page wiki). Record the start time with `date '+%Y-%m-%d %H:%M:%S'`.
@@ -139,7 +142,14 @@ Skip this step with `--dry-run`. Nothing is written.
    - Page count: `find -L <WIKI_ROOT>/wiki/{projects,repos,concepts,people,decisions,meta} -name '*.md' 2>/dev/null | wc -l`.
    - Append `## Run notes (<date>)` at the end of the file: a one-line method that names any change from the previous run, the per-question table, the `PASS*` legend, then Findings and the lint result. Short sentences, counts over adjectives.
    - Set the frontmatter `updated:` to today, and point the "Last run" clause in the `>` line at this run.
-3. **`log.md`.** It can be too large to Read, so append with a heredoc:
+3. **`wiki/eval/runs.jsonl`.** Append one line per graded question, `SKIPPED` and `VOID` included, with the same `run` as the scores.md row label:
+   ```bash
+   cat >> <WIKI_ROOT>/wiki/eval/runs.jsonl <<'EOF'
+   {"run": "<scores.md row label>", "label": "<--label or baseline>", "id": "q001", "category": "<category or null>", "verdict": "PASS", "hits": 1, "expected": 1, "primary_hit": true, "gate": null, "stale_key": false, "tokens": 121000, "wiki_rev": "<git -C WIKI_ROOT rev-parse --short HEAD, or null>"}
+   EOF
+   ```
+   `verdict` is exactly as in the table (`PASS`, `PASS*`, `FAIL`, `FAIL (gap)`, `FAIL (dated)`, `SKIPPED`, `VOID`). `gate` is `true`/`false` for sensitivity tests, else `null`. Then run `python3 <WIKI_ROOT>/scripts/eval_runs.py compare` and put its flips and sign-test line in Findings; exit 1 means a question that passed last run fails now.
+4. **`log.md`.** It can be too large to Read, so append with a heredoc:
    ```bash
    cat >> <WIKI_ROOT>/log.md <<'EOF'
 
@@ -149,7 +159,7 @@ Skip this step with `--dry-run`. Nothing is written.
    EOF
    ```
 
-These two files are the only ones the run changes.
+These three files are the only ones the run changes.
 
 ## Output
 
@@ -157,4 +167,4 @@ These two files are the only ones the run changes.
 2. The `scores.md` row in the Step 4 format.
 3. Stale keys, for the owner: id, field, what the key says, what the page says, `page:line`. `questions.jsonl` stays as it is. Key edits are the owner's call.
 4. Findings.
-5. Without `--dry-run`: links to the new row, the run notes and the log entry, and the lint result.
+5. Without `--dry-run`: links to the new row, the run notes and the log entry, the lint result, and the `eval_runs.py compare` output.

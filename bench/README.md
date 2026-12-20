@@ -13,6 +13,8 @@ python3 bench/run.py --json             # for loops and CI
 python3 bench/run.py --update-baseline  # accept the current scores (commit baseline.json with the change)
 ```
 
+`/wiki-eval` runs are compared with `scripts/eval_runs.py` (per-question flips and a sign test over `wiki/eval/runs.jsonl`). Findings for this benchmark: [docs/upgrades/bench.md](../docs/upgrades/bench.md).
+
 ## Suites
 
 | Suite | Script under test | Score |

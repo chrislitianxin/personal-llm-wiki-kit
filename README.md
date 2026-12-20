@@ -102,6 +102,8 @@ python3 scripts/lint.py                    # broken links, bad frontmatter, inde
 python3 scripts/build_locators.py          # rebuild the "where is X" registry
 python3 scripts/check_volatile.py <page>   # which PR/CI claims on a page are stale
 python3 scripts/read_report.py --unread    # pages nobody has opened (needs 4 weeks of reads)
+python3 scripts/eval_runs.py compare       # /wiki-eval: which questions flipped since the last run
+python3 bench/run.py                       # score the scripts themselves; see bench/README.md
 ```
 
 <details>
@@ -162,6 +164,8 @@ the symlink problem. Without it, the skills fall back to `grep -R`. See INSTALL.
 | `scripts/archive_log.py` | Moves log entries older than 90 days to `log-archive/` | by hand |
 | `hooks/wiki-readlog/` | Optional PostToolUse hook that logs every wiki path a session reads to `state/reads.jsonl`. See [docs/upgrades/readlog.md](docs/upgrades/readlog.md) | `settings.json` |
 | `scripts/read_report.py` | Weekly reads per page and session kind; `--unread` lists pages nobody opened | by hand |
+| `scripts/eval_runs.py` | Compares `/wiki-eval` runs question by question from `wiki/eval/runs.jsonl`: flips, a sign test, flaky questions | after `/wiki-eval` |
+| `bench/run.py` | Deterministic score for the scripts (privacy gate, volatile claims, locators, lint) on fictional fixtures, dev and holdout splits. See [bench/README.md](bench/README.md) | every change; CI |
 
 </details>
 
