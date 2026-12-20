@@ -5,7 +5,7 @@ write, at about 360K tokens a question. That is the right check for a wiki, but 
 too slow, too costly and too private to tune the kit with: a change to `wiki-query` or
 the schema template needs a number in minutes, from a set anyone can run.
 
-This folder is that set. It is a small fictional wiki (`fixture/`), 19 questions with
+This folder is that set. It is a small fictional wiki (`fixture/`), 28 questions with
 regex keys (`cases.jsonl`), a headless runner and a grader with no LLM in it.
 The 14 first cases saturated at 98 on sonnet; five harder ones (c15–c19) came from
 failure modes in the review.

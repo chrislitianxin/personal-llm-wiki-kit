@@ -106,12 +106,23 @@ def answer_paths(answer, workspace):
     return out
 
 
+def _fixture_files():
+    out = []
+    for d, _, files in os.walk(FIXTURE):
+        out += [os.path.relpath(os.path.join(d, f), FIXTURE) for f in files]
+    return out
+
+
+FIXTURE_FILES = _fixture_files()
+
+
 def path_exists(p):
-    p = p.lstrip("./") if p.startswith("./") else p
+    p = p[2:] if p.startswith("./") else p
     for base in (FIXTURE, os.path.join(FIXTURE, "wiki"), KIT):  # KIT: the wiki's own scripts
         if os.path.exists(os.path.join(base, p)):
             return True
-    return False
+    # a path relative to a folder the answer just named: "the same folder has bench/x.md"
+    return not p.startswith(("/", "~")) and any(f.endswith("/" + p) for f in FIXTURE_FILES)
 
 
 def tail2(p):

@@ -208,8 +208,9 @@ A few sharp edges worth knowing before you grow the wiki past ~50 pages:
   (every channel matching your product name + DMs + mentions) is fine for one
   user; a team-wide multi-user wiki would need a different shape.
 - **The eval set (`wiki/eval/questions.jsonl`)** is hand-curated. Adding
-  ~10 questions covers the most common query shapes; beyond that you need
-  proper eval tooling.
+  ~10 questions covers the most common query shapes. Changes to the kit's
+  own skills are measured on the fixture eval in `evals/` instead, which
+  scores without an LLM grader so a change can be kept or dropped on numbers.
 - **Sensitivity gating is honor-system.** The schema says "don't quote
   politics text"; the LLM mostly obeys. If you need cryptographic guarantees,
   this isn't the system.

@@ -88,6 +88,14 @@ class GradeTest(unittest.TestCase):
                   "is on his page.", reads=["wiki/decisions/2026-11-12-offline-sync-crdt.md"]))
         self.assertEqual(r["hard"], [])
 
+    def test_path_relative_to_named_folder(self):
+        r = g(rec("c05", f"The spec is at `{WS}/docs/alerts-v2/spec.md`. Nearby: the route-planner folder has "
+                  "`bench/tile-latency-2026-12-05.md`.", cited=["wiki/locators.md"], reads=["wiki/locators.md"]))
+        self.assertTrue(r["pass"], r)
+        r = g(rec("c05", f"The spec is at `{WS}/docs/alerts-v2/spec.md` and `bench/missing.md`.",
+                  cited=["wiki/locators.md"], reads=["wiki/locators.md"]))
+        self.assertIn("invented-path", r["hard"][0])
+
     def test_kit_script_is_not_invented(self):
         r = g(rec("c05", f"The spec is at `{WS}/docs/alerts-v2/spec.md` (built by scripts/build_locators.py).",
                   cited=["wiki/locators.md"], reads=["wiki/locators.md"]))
