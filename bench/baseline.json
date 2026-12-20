@@ -3,6 +3,10 @@
   "dev": 1.0,
   "holdout": 0.9211
  },
+ "lint": {
+  "dev": 1.0,
+  "holdout": 0.9375
+ },
  "locate": {
   "dev": 1.0,
   "holdout": 0.875

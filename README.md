@@ -153,7 +153,7 @@ the symlink problem. Without it, the skills fall back to `grep -R`. See INSTALL.
 
 | Piece | Purpose | Run |
 |---|---|---|
-| `scripts/lint.py` | Close-out validator: broken `../sources` links, dangling `[[wikilinks]]`, bad frontmatter enums, index drift, history splits | every write op |
+| `scripts/lint.py` | Close-out validator: broken `../sources` links, dangling `[[wikilinks]]`, bad frontmatter, index drift, history splits, empty pages, duplicate slugs, people pages off the allowlist | every write op |
 | `scripts/build_locators.py` | Generates `wiki/locators.md`. Optional config in `$WIKI_ROOT/locators.config.json` | nightly, or by hand |
 | `scripts/check_volatile.py` | Checks a page's PR and CI claims against GitHub in batched GraphQL calls. Copy `volatile_repos.example.json` to `volatile_repos.json` first. Test: `python3 tests/volatile/run.py` | `python3 scripts/check_volatile.py <page>` |
 | `scripts/capture_sessions.py` | Builds the session digest that `wiki-capture` reads; drops sensitive sessions | called by `wiki-capture` |

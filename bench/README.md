@@ -18,6 +18,7 @@ python3 bench/run.py --update-baseline  # accept the current scores (commit base
 | Suite | Script under test | Score |
 |---|---|---|
 | `gate` | `capture_sessions.sensitive_match` (also the locator registry's filter) | balanced accuracy: mean of people text dropped and work text kept |
+| `lint` | `lint.py` on a small clean wiki (`suites/lint/base.py`) with planted defects and clean variants | balanced accuracy: defects flagged, clean variants not |
 | `locate` | `build_locators.py` on a fictional home folder (`suites/locate/fixture.py`) | share of "where is X" cases where one query word, grepped over `locators.md`, returns at most 15 lines including the target |
 | `volatile` | `check_volatile.extract` + `verdict` | balanced accuracy: stale sentences reported stale, true sentences (with every line of `tests/volatile/sentences-*.txt`) not reported |
 
@@ -57,3 +58,5 @@ project in them is fictional.
 | 2026-12-20 | locate | baseline (main) | 0.700 | 0.375 |
 | 2026-12-20 | locate | rank specs/TDDs/designs first under the cap; walk `reference/` and `evidence/`; type docs by title | 0.900 | 0.750 |
 | 2026-12-20 | locate | classify on the path below the docs root or home, not the absolute path | 1.000 | 0.875 |
+| 2026-12-20 | lint | baseline (main), after correcting one case to match the schema (history files belong in `index.md`) | 0.650 | 0.750 |
+| 2026-12-20 | lint | empty pages, frontmatter (slug, updated, unclosed), duplicate slugs, people off the allowlist, %20 and `<...>` links | 1.000 | 0.938 |
