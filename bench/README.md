@@ -18,6 +18,7 @@ python3 bench/run.py --update-baseline  # accept the current scores (commit base
 | Suite | Script under test | Score |
 |---|---|---|
 | `gate` | `capture_sessions.sensitive_match` (also the locator registry's filter) | balanced accuracy: mean of people text dropped and work text kept |
+| `volatile` | `check_volatile.extract` + `verdict` | balanced accuracy: stale sentences reported stale, true sentences (with every line of `tests/volatile/sentences-*.txt`) not reported |
 
 Each suite is `suites/<name>.py` with a `run()` that returns per-case results
 (`id`, `split`, `ok`, optional `weight`, `detail`) and optional `metrics`.
@@ -44,8 +45,11 @@ project in them is fictional.
 
 ## Score history
 
-| Date | Change | gate dev | gate holdout |
-|---|---|---|---|
-| 2026-12-20 | baseline (main) | 0.602 | 0.503 |
-| 2026-12-20 | gate: reports, hiring, leave, reorg and pronoun judgments; technical nouns after eval words | 1.000 | 0.955 |
-| 2026-12-20 | holdout refresh: 1 revealed case to dev, 6 new blind cases | 1.000 | 0.921 |
+| Date | Suite | Change | dev | holdout |
+|---|---|---|---|---|
+| 2026-12-20 | gate | baseline (main) | 0.602 | 0.503 |
+| 2026-12-20 | gate | reports, hiring, leave, reorg and pronoun judgments; technical nouns after eval words | 1.000 | 0.955 |
+| 2026-12-20 | gate | holdout refresh: 1 revealed case to dev, 6 new blind cases | 1.000 | 0.921 |
+| 2026-12-20 | volatile | baseline (main) | 0.781 | 0.682 |
+| 2026-12-20 | volatile | landed, shipped, in review, needs a rebase, LGTM, build broken | 1.000 | 0.727 |
+| 2026-12-20 | volatile | holdout refresh: 6 revealed cases fixed and moved to dev, 11 new blind cases | 1.000 | 0.875 |

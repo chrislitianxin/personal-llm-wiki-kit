@@ -2,5 +2,9 @@
  "gate": {
   "dev": 1.0,
   "holdout": 0.9211
+ },
+ "volatile": {
+  "dev": 1.0,
+  "holdout": 0.875
  }
 }

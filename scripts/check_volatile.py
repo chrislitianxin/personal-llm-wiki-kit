@@ -130,18 +130,19 @@ RE_RANGE_TAIL = re.compile(r"\d[–-]#?(\d{3,6})\b")
 
 # Claim vocabulary. Order matters only for display.
 STATE_PATTERNS = [
-    ("merged",      re.compile(r"(?<!un)(?<!auto-)(?<!never-)(?<!never )\bmerged\b(?! with (?:its )?base)", re.I)),
+    ("merged",      re.compile(r"(?<!un)(?<!auto-)(?<!never-)(?<!never )\bmerged\b(?! with (?:its )?base)|\b(?:landed|shipped|went in)\b|\b(?:is|are|now)\s+(?:in|on)\s+(?:main|master)\b", re.I)),
     ("closed",      re.compile(r"(?:\(|\b(?:is|are|was|were|been|got|now|PRs?|and|drafts?)\s+|[,;]\s*)closed\b(?!\s+(?:beta|loop|alpha))"
                                r"|\bclosed\s+(?:the|its|both|all|his|her|their|unmerged|without|as|in favou?r|\d)"
                                r"|(?<=\d)\s+closed\b", re.I)),
-    ("open",        re.compile(r"\b(?:is|are|still|remains?|stays?)\s+open\b|\bunmerged\b|\bnot (?:yet )?merged\b", re.I)),
+    ("open",        re.compile(r"\b(?:is|are|still|remains?|stays?)\s+open\b|\bunmerged\b|\bnot (?:yet )?merged\b|\bready to merge\b", re.I)),
     ("draft",       re.compile(r"(?<!out of )(?:\(|\b(?:a|new|still|in|is|are|as|stays?|remains?)\s+)drafts?\b"
                                r"|\bdrafts?(?:\s+(?:PRs?\b|[a-z][a-z0-9-]*#|#)|:|,)|(?-i:\bDRAFT\b)", re.I)),
-    ("approved",    re.compile(r"\bapproved\b|\bapproves\b", re.I)),
-    ("no-review",   re.compile(r"\bno review\b|\bawait(?:s|ing)? (?:\w+'s )?review\b|\breview required\b|\bunreviewed\b", re.I)),
-    ("ci-red",      re.compile(r"\b(?:CI|Buildkite|checks?)\s+(?:is\s+|are\s+|still\s+)?(?:red|fail(?:s|ing)?)\b|\bred\b(?! team)|\bfail(?:s|ing)\s+(?:the\s+)?(?:\w+\s+){0,2}(?:check|build|lint|test|CI)", re.I)),
-    ("ci-green",    re.compile(r"\bgreen\b|\bCI pass(?:es|ing)\b|\ball checks pass", re.I)),
-    ("conflicting", re.compile(r"\bconflict(?:s|ing)?\b(?! with (?:the )?(?:decision|ADR|page|wiki))", re.I)),
+    ("approved",    re.compile(r"\bapproved\b|\bapproves\b|\b(?:got|gets|has|have|had)\s+(?:an?\s+|two\s+|\d\s+)?LGTMs?\b|\bLGTM(?:'d|ed)?\b", re.I)),
+    ("no-review",   re.compile(r"\bno review\b|\bawait(?:s|ing)? (?:\w+'s )?review\b|\breview required\b|\bunreviewed\b|\b(?:in|out for|under|up for) review\b|\bready for review\b", re.I)),
+    ("ci-red",      re.compile(r"\b(?:CI|Buildkite|checks?)\s+(?:is\s+|are\s+|still\s+)?(?:red|fail(?:s|ing)?)\b|\bred\b(?! team)|\bfail(?:s|ing)\s+(?:the\s+)?(?:\w+\s+){0,2}(?:check|build|lint|test|CI)"
+                               r"|\b(?:build|CI|checks?|tests?)\s+(?:is\s+|are\s+|still\s+)?broken\b", re.I)),
+    ("ci-green",    re.compile(r"\bgreen\b|\bCI pass(?:es|ing)\b|\ball checks pass|\b(?:CI|checks?|tests?|builds?)\s+(?:is\s+|are\s+)?(?:all\s+)?passing\b", re.I)),
+    ("conflicting", re.compile(r"\bconflict(?:s|ing)?\b(?! with (?:the )?(?:decision|ADR|page|wiki))|\bneeds? (?:a )?rebase\b|\b(?:has|have)\s+(?:a\s+)?(?:merge\s+)?conflicts?\b", re.I)),
 ]
 TERMINAL = {"merged", "closed"}
 NEEDS_PASS2 = {"approved", "no-review", "ci-red", "ci-green", "conflicting"}
