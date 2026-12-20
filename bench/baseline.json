@@ -3,6 +3,10 @@
   "dev": 1.0,
   "holdout": 0.9211
  },
+ "locate": {
+  "dev": 1.0,
+  "holdout": 0.875
+ },
  "volatile": {
   "dev": 1.0,
   "holdout": 0.875

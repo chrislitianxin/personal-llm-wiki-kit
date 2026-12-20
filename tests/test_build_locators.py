@@ -24,6 +24,22 @@ def make_wiki(root, names):
         shutil.copy(os.path.join(SCRIPTS, s), os.path.join(root, "scripts", s))
 
 
+class Classify(unittest.TestCase):
+    def test_folders_above_the_docs_root_do_not_type_a_doc(self):
+        sys.path.insert(0, SCRIPTS)
+        try:
+            import build_locators as bl
+        finally:
+            sys.path.remove(SCRIPTS)
+        old = bl.DOCS
+        bl.DOCS = "/home/x/bench-results/docs"
+        try:
+            self.assertEqual(bl.classify("/home/x/bench-results/docs/route/specs/eta-spec.md"), "spec")
+            self.assertEqual(bl.classify("/home/x/bench-results/docs/route/bench/latency.md"), "benchmark")
+        finally:
+            bl.DOCS = old
+
+
 class BuildLocatorsRoot(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()

@@ -18,6 +18,7 @@ python3 bench/run.py --update-baseline  # accept the current scores (commit base
 | Suite | Script under test | Score |
 |---|---|---|
 | `gate` | `capture_sessions.sensitive_match` (also the locator registry's filter) | balanced accuracy: mean of people text dropped and work text kept |
+| `locate` | `build_locators.py` on a fictional home folder (`suites/locate/fixture.py`) | share of "where is X" cases where one query word, grepped over `locators.md`, returns at most 15 lines including the target |
 | `volatile` | `check_volatile.extract` + `verdict` | balanced accuracy: stale sentences reported stale, true sentences (with every line of `tests/volatile/sentences-*.txt`) not reported |
 
 Each suite is `suites/<name>.py` with a `run()` that returns per-case results
@@ -53,3 +54,6 @@ project in them is fictional.
 | 2026-12-20 | volatile | baseline (main) | 0.781 | 0.682 |
 | 2026-12-20 | volatile | landed, shipped, in review, needs a rebase, LGTM, build broken | 1.000 | 0.727 |
 | 2026-12-20 | volatile | holdout refresh: 6 revealed cases fixed and moved to dev, 11 new blind cases | 1.000 | 0.875 |
+| 2026-12-20 | locate | baseline (main) | 0.700 | 0.375 |
+| 2026-12-20 | locate | rank specs/TDDs/designs first under the cap; walk `reference/` and `evidence/`; type docs by title | 0.900 | 0.750 |
+| 2026-12-20 | locate | classify on the path below the docs root or home, not the absolute path | 1.000 | 0.875 |
