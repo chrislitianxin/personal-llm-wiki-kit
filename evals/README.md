@@ -84,7 +84,8 @@ python3 evals/compare.py evals/runs/base-* evals/runs/try1-*    # KEEP or CHEAPE
 2. Change one thing in the skill or schema. Run the same cases with the same trials.
 3. KEEP needs a delta of 2 points or more with its 95% bootstrap interval above 0, and
    no case whose own interval is below 0. CHEAPER is a score within noise for 10% fewer
-   tokens, with the token interval below 0 (token means swing by 5% between runs). NOISE means more trials or drop it. One flipped trial in three is noise.
+   tokens, with the token interval below 0 (token means swing by 5% between runs).
+   NOISE means more trials or drop it. One flipped trial in three is noise.
 4. Confirm a KEEP on the holdout cases (`--split holdout`, same model, old and new
    skill) and on sonnet. A holdout loss sends the change back.
 5. Every few kept changes, re-run the baseline skill: the model behind `claude` moves.
