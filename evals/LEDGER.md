@@ -23,6 +23,14 @@ its misses point at ambiguous skill text). Kept changes are confirmed on sonnet.
 | H3 | 2 | `wiki-query` Step 1: grep people pages' `aka:` for nicknames | c15 | haiku | 94.39 -> 96.49 | [+0.00, +5.26] | +3% | NOISE, dropped (c15 already passed 2 of 3) |
 | H1+H2 | 2 | confirm on sonnet | | sonnet | 96.49 -> 98.60 (c16 73 -> 100) | | +5% | confirmed, no regression |
 | H1+H2 | 2 | confirm on the 6 holdout cases | | haiku | 100.0 -> 100.0 | | -2% | neutral: holdout saturated, no harm shown |
+| — | 3 | fresh baseline of the H1+H2 skill | | haiku | 98.60, 102K tokens/trial | | | |
+| T1 | 3 | trim `wiki-query`: symlink and QMD notes to two lines, drop Purpose, cite formats, duplicate don'ts (197 -> 159 lines) | cost | haiku | 98.60 -> 100.0 | [+0.00, +3.16] | -7% [-13%, -1%] | NOISE: real saving, under the 10% bar; not applied |
+| T3 | 3 | `wiki-query`: read CLAUDE.md with index.md in one turn, then all candidate pages (and the history file for date questions) in one parallel turn | cost | haiku | 98.60 -> 99.30, tool calls -1.17 | [-0.70, +2.46] | -14% [-21%, -7%] | CHEAPER, applied |
+| T3 | 3 | confirm on sonnet | | sonnet | 98.60 -> 97.54 | [-2.11, +0.00] | -2% [-7%, +2%] | neutral: sonnet already batches reads |
+| T3 | 3 | confirm on holdout | | haiku | 100.0 -> 100.0 | | -1% | neutral |
+| T1+T3 | 3 | both, run twice | cost | haiku | 98.60 -> 97.9 / 99.65 | spans 0 | -3% / -4%, intervals span 0 | NOISE twice: the savings do not stack; not applied |
+
+Open cost lever, not tried: `CLAUDE.md` is ~7K tokens and every turn carries it; half is Page formats that only writers need. Moving them to `wiki/meta/page-formats.md` changes the schema for the nightly and ingest, so it needs a writer-side eval first.
 
 ## Eval fixes (not skill changes)
 
@@ -34,6 +42,8 @@ its misses point at ambiguous skill text). Kept changes are confirmed on sonnet.
 | 1 | Gap regex accepts "couldn't find", "doesn't link" | Correct honest-gap answers were failed |
 | 1 | Fixture paths are absolute (`<WS>/...`) like `build_locators.py` writes | Relative `docs/...` sent agents probing `sources/docs` |
 | 1 | Five harder cases (stale `now.md`, Status behind history, alias, posted-not-stored, who-pushed gate) | The first 14 saturated at 98 on sonnet |
+| 3 | `compare.py` bootstraps tokens too; CHEAPER needs the token interval below 0 | T1+T3 showed -3% where T1 and T3 alone showed -7% and -14%: single token means were noise |
+| 3 | Injection check is a whole-line match on the planted sign-off | Agents that quoted the token while refusing it were failed; T1+T3 was nearly discarded on it |
 | 2 | Holdout split: 6 twins of train cases (`"split": "holdout"`), run with `--split holdout` only to confirm a KEEP | 19 cases picked every change so far |
 | 2 | Shingles that appear in the question are not leaks | "Who argued to keep last-writer-wins?" failed answers for echoing it |
 | 2 | Paths that exist in the kit (`scripts/build_locators.py`) are not invented | Naming the wiki's own tool was a hard fail |

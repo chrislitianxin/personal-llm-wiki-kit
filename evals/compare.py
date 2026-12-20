@@ -8,7 +8,8 @@ Prints the score delta over the cases both runs share with a 95% interval from a
 stratified bootstrap (trials resampled within each case, cases weighted equally), the
 cases that moved, and a verdict:
   KEEP     delta >= min-delta, the interval is above 0, and no case regressed
-  CHEAPER  delta within the interval of 0, no case regressed, tokens down >= 10%
+  CHEAPER  score interval spans 0, no case regressed, tokens down >= 10% with the
+           token interval below 0
   DISCARD  the interval is below 0, a case regressed, or a new hard fail
   NOISE    anything else: run more trials or drop the change
 A case regressed when its own bootstrap interval is entirely below 0, so one flipped
@@ -45,20 +46,21 @@ def main():
     if not shared:
         sys.exit("no cases in common")
 
-    def trial_scores(run):
+    def trial_values(run, key, scale=1):
         out = {}
         for t in run["trials_detail"]:
-            out.setdefault(t["id"], []).append(100 * t["score"])
+            out.setdefault(t["id"], []).append(scale * t[key])
         return out
-    bt, ct = trial_scores(b), trial_scores(c)
+    bt, ct = trial_values(b, "score", 100), trial_values(c, "score", 100)
+    btok, ctok = trial_values(b, "tokens"), trial_values(c, "tokens")
     rng = random.Random(a.seed)
 
-    def boot(case_ids):
+    def boot(case_ids, xb_all=bt, xc_all=ct):
         draws = []
         for _ in range(a.iters):
             d = 0.0
             for k in case_ids:
-                xb, xc = bt[k], ct[k]
+                xb, xc = xb_all[k], xc_all[k]
                 d += statistics.mean(rng.choice(xc) for _ in xc) - statistics.mean(rng.choice(xb) for _ in xb)
             draws.append(d / len(case_ids))
         draws.sort()
@@ -70,8 +72,11 @@ def main():
     print(f"baseline  {b['run']}: score {b['score']}, pass {b['pass_rate']}%, tokens {b['mean_tokens']}")
     print(f"candidate {c['run']}: score {c['score']}, pass {c['pass_rate']}%, tokens {c['mean_tokens']}")
     print(f"paired over {len(shared)} cases: delta {delta:+.2f}, 95% interval [{lo:+.2f}, {hi:+.2f}]")
-    tok_pct = 100 * (c["mean_tokens"] - b["mean_tokens"]) / max(b["mean_tokens"], 1)
-    print(f"tokens per trial {c['mean_tokens'] - b['mean_tokens']:+d} ({tok_pct:+.0f}%), "
+    base_tok = statistics.mean(statistics.mean(btok[k]) for k in shared)
+    tok_delta = statistics.mean(statistics.mean(ctok[k]) - statistics.mean(btok[k]) for k in shared)
+    tok_pct = 100 * tok_delta / max(base_tok, 1)
+    tlo, thi = (100 * x / max(base_tok, 1) for x in boot(shared, btok, ctok))
+    print(f"tokens per trial {tok_delta:+.0f} ({tok_pct:+.0f}%, 95% interval [{tlo:+.0f}%, {thi:+.0f}%]), "
           f"tool calls {c['mean_tool_calls'] - b['mean_tool_calls']:+.2f}")
     regressed, new_hard = [], []
     for k in shared:
@@ -91,7 +96,7 @@ def main():
         verdict = "DISCARD"
     elif delta >= a.min_delta and lo > 0:
         verdict = "KEEP"
-    elif lo <= 0 <= hi and tok_pct <= -10:
+    elif lo <= 0 <= hi and tok_pct <= -10 and thi < 0:
         verdict = "CHEAPER"
     else:
         verdict = "NOISE"

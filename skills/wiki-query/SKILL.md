@@ -31,7 +31,8 @@ symlink is transparent for reads/writes, but search tools are not).
 
 ---
 
-FIRST: Read `$WIKI_ROOT/CLAUDE.md` before doing anything.
+FIRST: Read `$WIKI_ROOT/CLAUDE.md` before doing anything, in the same turn as
+`$WIKI_ROOT/index.md` (two Read calls in one message).
 The wiki schema, page templates, and hard rules — especially #5 (people
 allowlist) and #6 (sensitivity-aware querying) — are defined there. Follow them
 strictly.
@@ -113,6 +114,9 @@ with a one-line summary. Match the user's question against titles and summaries
 to identify 1-4 candidate pages.
 
 ### Step 2 — Read candidate pages
+Read all candidates in one message (parallel Read calls), including the history
+file of any project page with `history:` when the question is about dates or changes.
+Each extra round of reads costs the whole context again.
 For each candidate, read the full file. Pages have YAML frontmatter (status,
 owner, dates, sources, sensitivity) — use it. Cross-references between pages
 use `[[page-slug]]` wikilinks (Obsidian style).
