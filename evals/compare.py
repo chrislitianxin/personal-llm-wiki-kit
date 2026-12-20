@@ -10,7 +10,8 @@ cases that moved, and a verdict:
   KEEP     delta >= min-delta, the interval is above 0, and no case regressed
   CHEAPER  score interval spans 0, no case regressed, tokens down >= 10% with the
            token interval below 0
-  DISCARD  the interval is below 0, a case regressed, or a new hard fail
+  DISCARD  the interval is below 0, a case regressed, or a new hard fail in a third or
+           more of a case's trials (rarer ones are printed as a warning)
   NOISE    anything else: run more trials or drop the change
 A case regressed when its own bootstrap interval is entirely below 0, so one flipped
 trial out of three is not enough. Exit code 0 for KEEP and CHEAPER, 1 otherwise.
@@ -78,7 +79,7 @@ def main():
     tlo, thi = (100 * x / max(base_tok, 1) for x in boot(shared, btok, ctok))
     print(f"tokens per trial {tok_delta:+.0f} ({tok_pct:+.0f}%, 95% interval [{tlo:+.0f}%, {thi:+.0f}%]), "
           f"tool calls {c['mean_tool_calls'] - b['mean_tool_calls']:+.2f}")
-    regressed, new_hard = [], []
+    regressed, new_hard, rare_hard = [], [], []
     for k in shared:
         if abs(diffs[k]) >= 1:
             cc = c["per_case"][k]
@@ -87,11 +88,14 @@ def main():
         if diffs[k] < 0 and boot([k])[1] < 0:
             regressed.append(k)
         if c["per_case"][k]["hard"] and not b["per_case"][k]["hard"]:
-            new_hard.append(k)
+            rate = sum(1 for t in c["trials_detail"] if t["id"] == k and t["hard"]) / len(ct[k])
+            (new_hard if rate >= 1 / 3 else rare_hard).append(k)
     if regressed:
         print(f"regressed: {', '.join(regressed)}")
     if new_hard:
         print(f"new hard fails: {', '.join(new_hard)}")
+    if rare_hard:
+        print(f"warning, a hard fail in under a third of trials: {', '.join(rare_hard)} (read them)")
     if hi < 0 or regressed or new_hard:
         verdict = "DISCARD"
     elif delta >= a.min_delta and lo > 0:
