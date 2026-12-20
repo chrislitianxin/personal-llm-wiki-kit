@@ -87,19 +87,40 @@ SENSITIVE = re.compile(
     r"|missing deadlines|underdeliver\w*|underperform\w*|\b(low|high)[- ]performer"
     r"|\b(his|her) (work|attitude|performance|output|behaviou?r|effort|communication|ownership|growth|level)\b"
     r"|\b(raise|bring) (it|this|that) (up )?with (him|her|them)\b|\b(talk|speak) to (him|her) about\b"
-    r"|\b(he|she|they)('s| is| are| has| have)? (been )?not (been )?good enough\b|\bkeeps (shipping|missing|breaking|dropping)\b"
+    r"|\b(he|she|they)('s| is| are| has| have)? (been )?not (been )?good enough\b|\b(he|she|they) keeps (shipping|missing|breaking|dropping)\b"
     r"|\b(growth|development|improvement) plan\b"
-    r"|wiki/people/|\bpeople[- ]notes\b|calibration notes",
+    r"|wiki/people/|\bpeople[- ]notes\b|calibration notes"
+    # Judgments of people phrased without review words.
+    r"|\bdirect reports?\b|\b(my|his|her|their) reports?\b(?!\s+(on|about|for|of|folder|dir|directory|page|template|script|card|tab)\b)"
+    r"|\b(on|in) (my|our|the) team (is|are|was|who)\b|\b(weakest|strongest|worst|best) (engineer|person|member|report|performer|hire)s?\b"
+    r"|\bflight risk\b|\bcoasting\b|\bdisengaged\b|\bchecked out\b|\bpull(ing|s)? (his|her|their) weight\b"
+    r"|\bnot (senior|experienced|strong|technical) enough\b|\b(isn't|is not|not|aren't) ready to (lead|own|manage|run)\b"
+    r"|\bmove (him|her|them) off\b|\b(he|she) (hasn't|has not|hasnt) (shipped|delivered|done|finished) (anything|much)\b"
+    r"|\bslow (on|with) (reviews|prs|tickets|replies)\b|\b(code|work|design)s? quality has\b|\btheir (designs?|code|work) (is|are) not good\b"
+    # Hiring.
+    r"|\bonsite (for|with|debrief|feedback|loop)\b|\b(extend|make|made|rescind) (an |the )?offer\b|\bapplicants?\b|\bfinalists?\b"
+    r"|\bcandidates? for the (\w+ )?(role|position|req|opening)\b|\brejection (email|letter|note)\b|\bheadcount\b|\bbackfill"
+    # Health, leave, personal life.
+    r"|\b(medical|parental|maternity|paternity|sick|bereavement|stress|mental health) leave\b|\bburn(ed|t)?[- ]?out\b"
+    r"|\bfamily emergency\b|\b(health|mental health) (issue|problem|condition)s?\b|\bdiagnos(is|ed)\b"
+    # Reorgs and departures.
+    r"|\breorg(anization)?s?\b|\bwho moves to\b|\bdepartures?\b(?! (board|time|gate|airport|lounge))"
+    r"|\b(team|people|engineer|report)s? ratings?\b",
     re.I,
 )
 PEOPLE_EVAL = re.compile(
-    r"\b(pod|team|engineer|person|people|manager|lead)('s|s)? (output|productivity|performance|impact|velocity)"
+    r"\b(pod's|pods'|(team|engineer|person|people|manager|lead)('s|s)?) (output|productivity|performance|impact|velocity)\b"
+    r"(?!\s+(analysis|dashboards?|reports?|charts?|graphs?|metrics?|tests?|widgets?|data|tab|panel)\b)"
     r"|output (difference|gap)|talking points|make things right|\bmorale\b",
     re.I,
 )
-EVAL_WORDS = (r"output|productivity|performance|impact|velocity|underperform\w*|underdeliver\w*|struggl\w*"
+EVAL_WORDS = (r"(?:output|productivity|performance|impact|velocity|underperform\w*|underdeliver\w*|struggl\w*"
               r"|attitude|behaviou?r|morale|commitment|reliab\w*|competen\w*|trust\w*|frustrat\w*"
-              r"|deadlines?|rating|promot\w*|talking points|growth|ownership|good enough")
+              r"|deadlines?|rating|promot\w*|talking points|growth|ownership|good enough|missed|weight|senior enough"
+              r"|checked out|disengaged|coasting|quiet|concerns?|quality)"
+              # A technical noun after the word makes it a thing, not a judgment: "impact analysis".
+              r"(?!\s+(?:analysis|dashboards?|reports?|charts?|graphs?|metrics?|tests?|budgets?|benchmarks?|numbers"
+              r"|data|tab|panel|widget|regression|logs?|gates?|checks?|section)\b)")
 ALLOWLIST_LINE = re.compile(r'^\s*[-*]\s+(?:(\S+)\s+)?([a-z][\w.@-]*)\s+"([^"]+)"')
 CANDIDATE_HANDLE = re.compile(r"`([a-z]{2,}(?:-[a-z]{2,}){1,3})`")
 
@@ -148,7 +169,8 @@ NAME_EVAL = re.compile(
     _NAME_RX + r"(?:'s)?.{0,80}?\b(?i:" + EVAL_WORDS + r")\b"
     r"|\b(?i:" + EVAL_WORDS + r")\b.{0,40}?" + _NAME_RX
     + r"|(?i:feedback (?:for|about|on|to)|review (?:for|of)|1[:-]1 with|prep for|relationship with|approach|"
-      r"talk to|tell|telling|raise it with|think of) " + _NAME_RX
+      r"talk to|tell|telling|raise it with|think of|say to|speak (?:to|with)|conversation with|bring (?:it|this|that) up with) " + _NAME_RX
+    + r"|(?:" + _NAME_RX + r")\s+(?i:keeps (?:missing|breaking|dropping|going quiet)|is on (?:\w+ )?leave|isn't ready to (?:lead|own|manage))"
     + r"|" + _NAME_RX + r"(?:'s)?.{0,30}?\b(?i:calibration|feedback|1[:-]1|year[- ]?(end )?review|(perf|performance) review)\b",
     re.S,
 ) if _NAME_RX else None

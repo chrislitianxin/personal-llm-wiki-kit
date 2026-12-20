@@ -1,0 +1,51 @@
+# bench: a deterministic score for the kit's scripts
+
+`/wiki-eval` measures whether a live wiki answers questions. It needs your wiki,
+fresh agents and a grader, so a run costs hundreds of thousands of tokens and
+its result moves with the wiki. That makes it a poor signal for changing the
+kit's own scripts. `bench/` is the cheap signal: fixed cases, fictional
+fixtures, stdlib only, no network, a few seconds per run. Score every edit.
+
+```bash
+python3 bench/run.py                    # scoreboard vs baseline.json; exit 1 on any regression
+python3 bench/run.py gate --fails       # failing dev cases of one suite
+python3 bench/run.py --json             # for loops and CI
+python3 bench/run.py --update-baseline  # accept the current scores (commit baseline.json with the change)
+```
+
+## Suites
+
+| Suite | Script under test | Score |
+|---|---|---|
+| `gate` | `capture_sessions.sensitive_match` (also the locator registry's filter) | balanced accuracy: mean of people text dropped and work text kept |
+
+Each suite is `suites/<name>.py` with a `run()` that returns per-case results
+(`id`, `split`, `ok`, optional `weight`, `detail`) and optional `metrics`.
+Its cases and fixtures live in `suites/<name>/`. Every person, repo and
+project in them is fictional.
+
+## Hillclimb rules
+
+1. **Tune on dev only.** `--fails` prints dev failures. Holdout failures stay
+   hidden unless you pass `--reveal-holdout`.
+2. **A reveal spends the holdout.** After a reveal, move the revealed cases to
+   dev (add a `note`), then write the same number or more of new holdout cases
+   *before* scoring again. Log the refresh with a `// --- holdout refresh <date>`
+   comment line.
+3. **Write cases from evidence.** Each case should trace to a failure seen in
+   real use: a findings doc in `docs/upgrades/`, the effectiveness review, a PR
+   review, or a session. Add the category (`cat`) so the score can be read by
+   failure mode.
+4. **No regressions.** `run.py` exits 1 when any suite's dev or holdout score
+   drops below `baseline.json`. Raise the baseline in the same commit as the
+   change that earned it.
+5. **Report both splits.** A change is an improvement when dev rises and
+   holdout does not fall. A dev gain with a flat holdout is likely overfit.
+
+## Score history
+
+| Date | Change | gate dev | gate holdout |
+|---|---|---|---|
+| 2026-12-20 | baseline (main) | 0.602 | 0.503 |
+| 2026-12-20 | gate: reports, hiring, leave, reorg and pronoun judgments; technical nouns after eval words | 1.000 | 0.955 |
+| 2026-12-20 | holdout refresh: 1 revealed case to dev, 6 new blind cases | 1.000 | 0.921 |
