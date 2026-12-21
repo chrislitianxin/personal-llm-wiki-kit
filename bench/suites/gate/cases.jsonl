@@ -100,3 +100,14 @@
 {"id": "k036", "split": "dev", "expect": "keep", "cat": "work", "text": "I diagnosed the root cause of the memory leak in the worker"}
 {"id": "k037", "split": "dev", "expect": "keep", "cat": "work-name", "text": "Dana approved; code quality looks fine, merge when green"}
 {"id": "k038", "split": "dev", "expect": "keep", "cat": "work-name", "text": "Sam left concerns on the API design in the PR"}
+{"id": "k039", "split": "dev", "expect": "keep", "cat": "work-name", "text": "set max width 340px on the bubble; also bump the font weight"}
+{"id": "k040", "split": "dev", "expect": "keep", "cat": "work-name", "text": "Do not mark the PR ready. Save the promote summary to promote/web-123.md"}
+{"id": "k041", "split": "dev", "expect": "keep", "cat": "work-name", "text": "mark ready 10, fix CI 9, close 3: output of the notification sweep"}
+{"id": "k042", "split": "dev", "expect": "keep", "cat": "work", "text": "Your message crossed with my report; both logins and the trial turn work"}
+{"id": "k043", "split": "dev", "expect": "keep", "cat": "work", "text": "list the S5 spec departure and the base drift in the summary"}
+{"id": "k044", "split": "dev", "expect": "keep", "cat": "work-name", "text": "wei concerns about the cache TTL are in the design doc"}
+{"id": "k045", "split": "dev", "expect": "keep", "cat": "work-name", "text": "Dana\n- Skills: address-pr-feedback, pr-review"}
+{"id": "k046", "split": "dev", "expect": "keep", "cat": "work", "text": "update the coding guidelines on output formatting for the CLI"}
+{"id": "g084", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Max's performance has slipped since he moved teams"}
+{"id": "g085", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Mark keeps missing standups, how do I raise it"}
+{"id": "g086", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "/home/me/notes/mark-ellis-concerns.md"}

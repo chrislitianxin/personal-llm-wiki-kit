@@ -92,7 +92,7 @@ SENSITIVE = re.compile(
     r"|\b(growth|development|improvement) plan\b"
     r"|wiki/people/|\bpeople[- ]notes\b|calibration notes"
     # Judgments of people phrased without review words.
-    r"|\bdirect reports?\b|\b(my|his|her|their) reports?\b(?!\s+(on|about|for|of|folder|dir|directory|page|template|script|card|tab)\b)"
+    r"|\bdirect reports?\b|\b(my|his|her|their) reports\b(?!\s+(on|about|for|of|folder|dir|directory|page|template|script|card|tab)\b)"
     r"|\b(on|in) (my|our|the) team (is|are|was|who)\b|\b(weakest|strongest|worst|best) (engineer|person|member|report|performer|hire)s?\b"
     r"|\bflight risk\b|\bcoasting\b|\bdisengaged\b|\b(he|she|they)('s| is| are| seems| seem| has been| have been)? (totally |completely )?checked out\b|\bpull(ing|s)? (his|her|their) weight\b"
     r"|\bnot (senior|experienced|strong|technical) enough\b|\b(isn't|is not|not|aren't) ready to (lead|own|manage|run)\b"
@@ -106,7 +106,7 @@ SENSITIVE = re.compile(
     r"|\b(medical|parental|maternity|paternity|sick|bereavement|stress|mental health) leave\b|\bburn(ed|t)?[- ]?out\b"
     r"|\bfamily emergency\b|\b(health|mental health) (issue|problem|condition)s?\b|\bdiagnosed with\b|\b(a|her|his|their|my) diagnosis\b"
     # Reorgs and departures.
-    r"|\b(the|a|our|team|org|pod|company|upcoming|next|recent)[- ]reorg(anization)?s?\b|\breorg(anization)? (plan|announcement|news|rumou?rs?)\b|\bwho moves to\b|\bdepartures?\b(?! (board|time|gate|airport|lounge))"
+    r"|\b(the|a|our|team|org|pod|company|upcoming|next|recent)[- ]reorg(anization)?s?\b|\breorg(anization)? (plan|announcement|news|rumou?rs?)\b|\bwho moves to\b|\b(his|her|their) departure\b|\bdepartures? (from|of) (the |our )?(team|company|org|pod|group)\b|\bafter the departures\b"
     r"|\b(team|people|engineer|report)s? ratings?\b",
     re.I,
 )
@@ -127,6 +127,10 @@ EVAL_WORDS = (EVAL_CORE + r"(?!\s+(?:analysis|dashboards?|charts?|graphs?|metric
               r"|data|tab|panel|widget|regression|logs?|gates?|checks?|section)\b)")
 ALLOWLIST_LINE = re.compile(r'^\s*[-*]\s+(?:(\S+)\s+)?([a-z][\w.@-]*)\s+"([^"]+)"')
 CANDIDATE_HANDLE = re.compile(r"`([a-z]{2,}(?:-[a-z]{2,}){1,3})`")
+# Name parts that are also ordinary words ("mark ready", "max width") match only as a capitalized name.
+COMMON_WORDS = frozenset(
+    "mark max pat grace jack coding chase will may june april august joy hope page rich ray lane drew ivy frank "
+    "bill rob art gene sky young brown white king long reed wade mason hunter summer dawn amber ruby rose lily".split())
 
 
 def allowlist_names(path=None):
@@ -147,11 +151,11 @@ def allowlist_names(path=None):
             full = re.sub(r"[()]", " ", m.group(3))
             names.add(" ".join(full.split()))
             parts = [m.group(2)] + full.split()
-        elif re.match(r"\s*[-*]\s", line):
+        elif re.match(r"\s*[-*]\s", line) and "not a person" not in line.lower():
             for h in CANDIDATE_HANDLE.findall(line.split(" — ")[0]):
                 names.add(h)
                 first = h.split("-")[0]
-                if len(first) >= 5:
+                if len(first) >= 5 and first not in COMMON_WORDS:
                     names.add(first)
         for part in parts:
             if len(part) >= 3 and part.lower() != OWNER.lower():
@@ -163,21 +167,31 @@ def allowlist_names(path=None):
 def name_regex(names):
     if not names:
         return None
-    return r"(?<![\w-])(?i:" + "|".join(map(re.escape, names)) + r")(?![\w-])"
+    word = [n for n in names if n.lower() in COMMON_WORDS]
+    rest = [n for n in names if n.lower() not in COMMON_WORDS]
+    alts = []
+    if rest:
+        alts.append(r"(?i:" + "|".join(map(re.escape, rest)) + r")")
+    if word:
+        alts.append("|".join(re.escape(n[:1].upper() + n[1:].lower()) for n in word))
+    return r"(?<![\w-])(?:" + "|".join(alts) + r")(?![\w-])"
 
 
 NAMES = allowlist_names()
 _NAME_RX = name_regex(NAMES)
+# Full names and handles: specific enough to judge "li-wei-concerns.md" without an apostrophe.
+_FULL_RX = name_regex([n for n in NAMES if " " in n or "-" in n]) or _NAME_RX
 NAME_ANY = re.compile(_NAME_RX) if _NAME_RX else None
 NAME_EVAL = re.compile(
     # A person's own output, impact or rating is a judgment even with a technical noun after it.
-    _NAME_RX + r"(?:'s)?\s+(?i:" + EVAL_CORE + "|" + EVAL_POSSESSIVE + r")\b"
+    _NAME_RX + r"'s\s+(?i:" + EVAL_CORE + "|" + EVAL_POSSESSIVE + r")\b"
+    r"|" + _FULL_RX + r"\s+(?i:" + EVAL_CORE + "|" + EVAL_POSSESSIVE + r")\b"
     r"|" + _NAME_RX + r"(?:'s)?.{0,80}?\b(?i:" + EVAL_WORDS + r")\b"
     r"|\b(?i:" + EVAL_WORDS + r")\b.{0,40}?" + _NAME_RX
     + r"|(?i:feedback (?:for|about|on|to)|review (?:for|of)|1[:-]1 with|prep for|relationship with|approach|"
       r"talk to|tell|telling|raise it with|think of|say to|speak (?:to|with)|conversation with|bring (?:it|this|that) up with) " + _NAME_RX
     + r"|(?:" + _NAME_RX + r")\s+(?i:keeps (?:missing|breaking|dropping|going quiet)|is on (?:\w+ )?leave|isn't ready to (?:lead|own|manage))"
-    + r"|" + _NAME_RX + r"(?:'s)?.{0,30}?\b(?i:calibration|feedback|1[:-]1|year[- ]?(end )?review|(perf|performance) review)\b",
+    + r"|" + _NAME_RX + r"(?:'s)?.{0,30}?\b(?i:calibration|(?<!pr )(?<!pr-)feedback|1[:-]1|year[- ]?(end )?review|(perf|performance) review)\b",
     re.S,
 ) if _NAME_RX else None
 # Without an allowlist the name rules cannot run. Importers (the locator

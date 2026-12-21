@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Tests for bench/run.py's regression check."""
+import importlib.util
 import io
 import json
 import os
@@ -9,8 +10,10 @@ import unittest
 from contextlib import redirect_stdout
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, "bench"))
-import run as bench  # noqa: E402
+# evals/run.py is also a module named "run"; load bench/run.py under its own name.
+_spec = importlib.util.spec_from_file_location("bench_run", os.path.join(ROOT, "bench", "run.py"))
+bench = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(bench)
 
 
 class BenchRun(unittest.TestCase):

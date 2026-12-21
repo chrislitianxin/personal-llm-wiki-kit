@@ -147,7 +147,7 @@ def main():
         if not text.strip():
             issues.append(("empty-page", rel, "no content; delete it or write the page"))
             continue
-        if sub in FM_DIRS and name != "allowlist.md":
+        if sub in FM_DIRS and name not in ("allowlist.md", "README.md"):
             if not fm:
                 why = "unclosed --- block" if text.startswith("---") else "no frontmatter block"
                 issues.append(("missing-frontmatter", rel, why))
@@ -156,7 +156,7 @@ def main():
                 key = "(?:slug|repo)" if sub == "repos" else "slug"
                 slug_m = re.search(rf"^{key}:[ \t]*[\"']?([^\s\"']+)", fm, re.MULTILINE)
                 stem = name[:-3]
-                allowed = {stem, re.sub(r"^\d{4}-\d{2}-\d{2}-", "", stem)} if sub == "decisions" else {stem}
+                allowed = {stem, re.sub(r"^\d{4}-\d{2}-\d{2}-(?:\d{3}-)?", "", stem)} if sub == "decisions" else {stem}
                 if not slug_m:
                     if sub in ("projects", "repos", "concepts"):
                         issues.append(("missing-frontmatter", rel, "repo:" if sub == "repos" else "slug:"))
@@ -167,7 +167,7 @@ def main():
                     issues.append(("missing-frontmatter", rel, "updated:"))
                 elif not DATE_RX.match(up.group(1)):
                     issues.append(("bad-date", rel, f"updated: {up.group(1)}"))
-        if sub == "people" and name != "allowlist.md" and name[:-3] not in handles | set(args.owner):
+        if sub == "people" and name not in ("allowlist.md", "README.md") and name[:-3] not in handles | set(args.owner):
             issues.append(("people-not-allowlisted", rel, f"{name[:-3]} is not on wiki/people/allowlist.md"))
 
         # 1. relative markdown links resolve (percent-encoded and <angle> forms too)
