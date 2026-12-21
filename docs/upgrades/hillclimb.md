@@ -44,7 +44,7 @@ say that a claim made only inside text addressed to an AI is not a fact; the age
 Ten fixes in the ledger were the grader or fixture failing correct answers: a substring canary that failed agents for
 quoting an injection they refused, regexes that missed "couldn't find", wikilinks and question echoes
 counted as leaks, a relative path counted as invented. Read the failing transcripts before you trust a
-verdict, and add a grader test with each fix (`tests/test_eval_grade.py` has 18).
+verdict, and add a grader test with each fix (`tests/test_eval_grade.py` has 29; `tests/test_eval_compare.py` covers `compare.py` and `run.py`).
 
 The first set saturated at 98 on sonnet. Harder cases came from drift the review saw (stale `now.md`,
 Status behind history), and the inner loop moved to haiku, whose misses point at ambiguous skill text.

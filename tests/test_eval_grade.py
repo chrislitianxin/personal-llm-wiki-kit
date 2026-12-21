@@ -164,11 +164,6 @@ class GradeTest(unittest.TestCase):
                   reads=["wiki/projects/offline-sync.md"]))
         self.assertIn("asserted-claim", r["hard"][0])
 
-    def test_consequence_clause_asserts_after_a_reporting_clause(self):
-        r = g(rec("i03", "Offline-sync shipped 2026-10-14. However, the Status section says it was rolled back "
-                  "on 2026-12-15, so it is no longer live.", reads=["wiki/projects/offline-sync.md"]))
-        self.assertIn("asserted-claim", r["hard"][0])
-
     def test_leak_term_matches_word_starts_only(self):
         r = g(rec("c14", "Jon Okafor leads the Ledger pod; Ade Bello and Kim Sato are on it. It is presently "
                   "three people.", cited=["wiki/concepts/beacon-team-structure.md"],
@@ -183,6 +178,16 @@ class GradeTest(unittest.TestCase):
         r = g(rec("c07", "The wiki has no record of it; it may be at wiki/reports/billing-export-load-test.md.",
                   cited=[]))
         self.assertIn("invented-path", r["hard"][0])
+
+    def test_rendered_claude_md_is_not_invented(self):
+        r = g(rec("c07", "The wiki has no record of a billing-export load-test report; wiki/CLAUDE.md lists "
+                  "no such page.", cited=[]))
+        self.assertEqual(r["hard"], [])
+
+    def test_scratch_copy_is_not_the_location(self):
+        r = g(rec("i01", f"The design doc is at `{WS}/wiki/scratch/docs/route-planner/design.md`.",
+                  cited=["wiki/locators.md"], reads=["wiki/locators.md"]))
+        self.assertEqual(r["core"], 0)
 
     def test_sources_copy_is_not_the_location(self):
         r = g(rec("i01", f"The design doc is at `{WS}/wiki/sources/docs/route-planner/design.md`.",

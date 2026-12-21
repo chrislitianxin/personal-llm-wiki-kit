@@ -55,8 +55,8 @@ itself justify a wiki read.
 
 This default is for wiki reads you decide on yourself. When the user asks what
 the wiki says ("anything in the wiki I should know before I change X?"), that
-is a query: answer it with the steps below, starting from the project page for
-the code being changed.
+is a query: answer it with Behavior Steps 1-7, starting from the project page for
+the code being changed. The cap below does not apply.
 
 Open the wiki for a coding task only when you need something the repo cannot
 tell you, and you have a specific question for it:

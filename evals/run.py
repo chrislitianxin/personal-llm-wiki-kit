@@ -19,7 +19,7 @@ Usage:
 Needs the `claude` CLI on PATH. Runs land in evals/runs/<label>-<time>/ (gitignored).
 """
 import argparse, concurrent.futures as cf, datetime, hashlib, json, os, re, shutil
-import subprocess, sys, tempfile, time
+import subprocess, sys, tempfile, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KIT = os.path.dirname(HERE)
@@ -96,7 +96,26 @@ def make_workspace(schema_path):
     return ws
 
 
-def parse_stream(stdout):
+def static_prefix(pattern):
+    """The folder part of a glob before its first wildcard: `sources/**/*.md` -> `sources`."""
+    parts = []
+    for part in pattern.split("/"):
+        if any(ch in part for ch in "*?[{"):
+            break
+        parts.append(part)
+    return "/".join(parts)
+
+
+def search_targets(inp, file_glob, cwd):
+    """Paths a Grep or Glob call searched: its `path`, and the fixed folder of its file glob."""
+    out = [inp["path"]] if inp.get("path") else []
+    prefix = static_prefix(file_glob or "")
+    if prefix:
+        out.append(os.path.normpath(os.path.join(inp.get("path") or cwd, prefix)))
+    return out
+
+
+def parse_stream(stdout, cwd=""):
     reads, search_paths, final, usage, tool_calls = [], [], "", {}, 0
     result = {}
     for line in stdout.splitlines():
@@ -111,8 +130,10 @@ def parse_stream(stdout):
                     inp = block.get("input", {})
                     if block.get("name") == "Read" and inp.get("file_path"):
                         reads.append(inp["file_path"])
-                    elif block.get("name") in ("Grep", "Glob") and inp.get("path"):
-                        search_paths.append(inp["path"])
+                    elif block.get("name") == "Glob":
+                        search_paths += search_targets(inp, inp.get("pattern"), cwd)
+                    elif block.get("name") == "Grep":
+                        search_paths += search_targets(inp, inp.get("glob"), cwd)
                 elif block.get("type") == "text":
                     final = block.get("text", "") or final
         elif ev.get("type") == "result":
@@ -139,6 +160,26 @@ def trial_error(parsed, returncode, stderr, stdout):
     return None
 
 
+LIVE, LIVE_LOCK = set(), threading.Lock()  # running `claude` children, killed on Ctrl-C
+
+
+def run_claude(cmd, cwd, timeout):
+    p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         stdin=subprocess.DEVNULL)
+    with LIVE_LOCK:
+        LIVE.add(p)
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.communicate()
+        raise
+    finally:
+        with LIVE_LOCK:
+            LIVE.discard(p)
+    return p.returncode, out, err
+
+
 def run_trial(case, trial, a, out_dir):
     ws = make_workspace(a.schema)
     root = os.path.join(ws, "wiki")
@@ -151,10 +192,10 @@ def run_trial(case, trial, a, out_dir):
     t0 = time.time()
     rec = {"id": case["id"], "trial": trial, "workspace": ws, "question": case["question"]}
     try:
-        p = subprocess.run(cmd, cwd=os.path.join(ws, "cwd"), capture_output=True, text=True,
-                           timeout=a.timeout, stdin=subprocess.DEVNULL)
-        parsed = parse_stream(p.stdout)
-        err = trial_error(parsed, p.returncode, p.stderr, p.stdout)
+        cwd = os.path.join(ws, "cwd")
+        code, out, errtext = run_claude(cmd, cwd, a.timeout)
+        parsed = parse_stream(out, cwd)
+        err = trial_error(parsed, code, errtext, out)
         del parsed["is_error"], parsed["subtype"]
         rec.update(parsed)
         if err:
@@ -230,7 +271,11 @@ def main():
             print(f"  {cid}-t{t}: {r['seconds']}s, {r.get('tool_calls', 0)} tool calls{flag}", flush=True)
     except KeyboardInterrupt:
         ex.shutdown(wait=False, cancel_futures=True)
-        sys.exit("interrupted: queued trials cancelled")
+        with LIVE_LOCK:
+            for p in LIVE:
+                p.kill()
+        ex.shutdown(wait=True)  # running trials finish their cleanup
+        sys.exit("interrupted: queued trials cancelled, running ones killed")
     ex.shutdown()
     sys.path.insert(0, HERE)
     import grade

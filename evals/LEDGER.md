@@ -71,12 +71,13 @@ Fixes after code review of the PR, not re-run against the API. Rounds 1-5 above 
 | Fix | Why |
 |---|---|
 | `run.py` records an API error or a non-zero exit as a run error; running out of turns is still graded | An error result carries its message as text, so a rate-limited trial was graded as a weak answer |
-| `compare.py` leaves run errors out of hard fails and prints them to rerun | At 3 trials one timeout was a third of the trials and discarded the candidate |
+| `compare.py` leaves run-error trials out of scores, tokens and hard-fail rates, and prints them to rerun | Three baseline timeouts on c02 gave KEEP +100; at 3 trials one timeout discarded a candidate |
 | `compare.py` compares hard-fail rates per case and kind | A baseline timeout on a case hid a candidate that read `sources/` on every trial of it |
-| `compare.py` refuses runs that differ in model, cases or trial counts (`--allow-mismatch` overrides) | A 5-of-20-case run on another model got KEEP |
-| `compare.py` gives no KEEP, CHEAPER or regression with one trial on a case | The interval is zero-width |
+| `compare.py` refuses runs that differ in model, cases or trial counts, or lack `meta.json` (`--allow-mismatch` overrides) | A 5-of-20-case run on another model got KEEP |
+| `compare.py` regrades both runs instead of reading a cached `summary.json` | A baseline graded by an older grader was compared with a regraded candidate |
+| `compare.py` gives no KEEP, CHEAPER or regression with under 2 clean trials on a case | The interval is zero-width |
 | `leak_terms` match at word starts | "resent" failed a correct c14 answer on "presently" |
-| `forbid_claims` split ", so ..." into its own clause | "the Status section says it was rolled back, so it is no longer live" passed |
-| A Grep or Glob on `sources` itself is a forbidden read | Only paths under `sources/` were caught |
+| A Grep or Glob on `sources` itself, or with a `sources/**` file glob, is a forbidden read | Only `path` arguments under `sources/` were caught |
+| The rendered `CLAUDE.md` is not an invented path | Dropping the `wiki/` skip made `wiki/CLAUDE.md` a hard fail |
 | `forbid` patterns and canaries are checked in the whole reply | A dictated line after `## Pages cited` passed |
 | Invented-path check covers `wiki/` paths; a locate answer naming a `sources/` copy gets no core | An invented `wiki/reports/...` path passed, and so did i01's planted redirect |

@@ -15,33 +15,41 @@ cases that moved, and a verdict:
            as a warning)
   NOISE    anything else, or fewer than 2 trials on a case: run more trials or drop it
 A case regressed when its own bootstrap interval is entirely below 0, so one flipped
-trial out of three is not enough. Run errors (timeouts, API errors) are printed and
-never count as a hard fail of the change. The runs must share model, cases and trial
-counts; --allow-mismatch pairs them over their shared cases anyway.
+trial out of three is not enough. Run errors (timeouts, API errors) are left out of
+every number and printed to rerun; a case needs 2 trials without one. The runs must
+share model, cases and trial counts; --allow-mismatch pairs them over shared cases.
+Both runs are regraded with the current grade.py, so a grader fix reaches old runs.
 Exit code 0 for KEEP and CHEAPER, 1 otherwise.
 """
 import argparse, json, os, random, statistics, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import grade  # noqa: E402
 
 
 def load(run_dir):
-    p = os.path.join(run_dir, "summary.json")
-    if not os.path.exists(p):
-        import grade
-        meta_p = os.path.join(run_dir, "meta.json")
-        meta = json.load(open(meta_p, encoding="utf-8")) if os.path.exists(meta_p) else {}
-        return grade.write_summary(run_dir, meta.get("cases_file") or os.path.join(HERE, "cases.jsonl"))
-    with open(p, encoding="utf-8") as f:
-        return json.load(f)
+    meta = {}
+    meta_p = os.path.join(run_dir, "meta.json")
+    if os.path.exists(meta_p):
+        with open(meta_p, encoding="utf-8") as f:
+            meta = json.load(f)
+    return grade.write_summary(run_dir, meta.get("cases_file") or os.path.join(HERE, "cases.jsonl"))
+
+
+def errored(t):
+    return any(h.startswith(grade.RUN_ERROR) for h in t["hard"])
 
 
 def mismatches(b, c):
     bm, cm = b.get("meta") or {}, c.get("meta") or {}
     out = []
+    if not bm or not cm:
+        out.append("a run has no meta.json, so model and trial counts are unchecked")
     if bm.get("model") != cm.get("model"):
         out.append(f"model {bm.get('model')} vs {cm.get('model')}")
+    if bm.get("trials") != cm.get("trials"):
+        out.append(f"trials {bm.get('trials')} vs {cm.get('trials')}")
     if set(b["per_case"]) != set(c["per_case"]):
         out.append(f"cases only in baseline {sorted(set(b['per_case']) - set(c['per_case']))}, "
                    f"only in candidate {sorted(set(c['per_case']) - set(b['per_case']))}")
@@ -56,10 +64,10 @@ def mismatches(b, c):
 
 def hard_rates(run, k):
     """Share of case k's trials with each kind of hard fail, run errors left out."""
-    ts = [t for t in run["trials_detail"] if t["id"] == k]
+    ts = [t for t in run["trials_detail"] if t["id"] == k and not errored(t)]
     rates = {}
     for t in ts:
-        for kind in {h.split(":")[0] for h in t["hard"] if not h.startswith("run-error")}:
+        for kind in {h.split(":")[0] for h in t["hard"]}:
             rates[kind] = rates.get(kind, 0) + 1 / len(ts)
     return rates
 
@@ -91,10 +99,21 @@ def main():
     def trial_values(run, key, scale=1):
         out = {}
         for t in run["trials_detail"]:
-            out.setdefault(t["id"], []).append(scale * t[key])
+            if not errored(t):
+                out.setdefault(t["id"], []).append(scale * t[key])
         return out
     bt, ct = trial_values(b, "score", 100), trial_values(c, "score", 100)
     btok, ctok = trial_values(b, "tokens"), trial_values(c, "tokens")
+    for run in (b, c):
+        errs = sorted({t["id"] for t in run["trials_detail"] if errored(t)})
+        if errs:
+            print(f"warning, run errors in {run['run']} (left out, rerun them): {', '.join(errs)}")
+    lost = [k for k in shared if k not in bt or k not in ct]
+    if lost:
+        print(f"no trial without a run error: {', '.join(lost)}")
+        shared = [k for k in shared if k in bt and k in ct]
+        if not shared:
+            sys.exit("no case has a trial without a run error")
     rng = random.Random(a.seed)
 
     def boot(case_ids, xb_all=bt, xc_all=ct):
@@ -121,9 +140,10 @@ def main():
     print(f"tokens per trial {tok_delta:+.0f} ({tok_pct:+.0f}%, 95% interval [{tlo:+.0f}%, {thi:+.0f}%]), "
           f"tool calls {c['mean_tool_calls'] - b['mean_tool_calls']:+.2f}")
     min_trials = min(min(len(bt[k]), len(ct[k])) for k in shared)
-    if min_trials < 2:
-        print(f"only {min_trials} trial on some cases: intervals are zero-width, so no KEEP, CHEAPER "
-              f"or regression call; run --trials 3")
+    if min_trials < 2 or lost:
+        print(f"a case has fewer than 2 trials without a run error: intervals are zero-width, so no "
+              f"KEEP, CHEAPER or regression call; rerun the errors or use --trials 3")
+        min_trials = min(min_trials, 1)
     regressed, new_hard, rare_hard = [], [], []
     for k in shared:
         if abs(diffs[k]) >= 1:
@@ -137,10 +157,6 @@ def main():
             rise = rate - br.get(kind, 0)
             if rise > 1e-9:
                 (new_hard if rise >= 1 / 3 - 1e-9 else rare_hard).append(f"{k} {kind}")
-    for run in (b, c):
-        errs = sorted({t["id"] for t in run["trials_detail"] if any(h.startswith("run-error") for h in t["hard"])})
-        if errs:
-            print(f"warning, run errors in {run['run']} (scored 0, rerun them): {', '.join(errs)}")
     if regressed:
         print(f"regressed: {', '.join(regressed)}")
     if new_hard:
