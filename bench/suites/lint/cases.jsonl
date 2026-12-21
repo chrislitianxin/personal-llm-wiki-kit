@@ -39,3 +39,5 @@
 // --- schema shapes the new checks must accept (dev; from the page templates in templates/CLAUDE.md.tmpl)
 {"id": "c06", "split": "dev", "expect": "clean", "cat": "schema", "ops": [["replace", "wiki/decisions/2026-11-02-queue-choice.md", "slug: 2026-11-02-queue-choice", "date: 2026-11-02\nslug: queue-choice"]]}
 {"id": "c07", "split": "dev", "expect": "clean", "cat": "schema", "ops": [["replace", "wiki/people/dana-reyes.md", "slug: dana-reyes\n", "name: Dana Reyes\n"]]}
+{"id": "c08", "split": "dev", "expect": "clean", "cat": "allowlist", "ops": [["append", "wiki/people/allowlist.md", "- W0ABC123 li-wei \"Li Wei\" \u2014 designer\n"], ["write", "wiki/people/li-wei.md", "---\nslug: li-wei\ntype: person\nsensitivity: high\nrelationship_tier: cordial\nupdated: 2026-12-01\n---\n# Li Wei\n\nDesigner.\n"]]}
+{"id": "d16", "split": "dev", "expect": "flag", "cat": "frontmatter", "ops": [["replace", "wiki/repos/sync-server.md", "repo: sync-server", "repo: sync-service"]]}

@@ -39,6 +39,19 @@ class Classify(unittest.TestCase):
         finally:
             bl.DOCS = old
 
+    def test_folders_above_home_do_not_type_a_doc(self):
+        sys.path.insert(0, SCRIPTS)
+        try:
+            import build_locators as bl
+        finally:
+            sys.path.remove(SCRIPTS)
+        old = bl.DOCS, bl.HOME
+        bl.DOCS, bl.HOME = "", "/Users/bench-results"
+        try:
+            self.assertEqual(bl.classify("/Users/bench-results/route/specs/eta-spec.md"), "spec")
+        finally:
+            bl.DOCS, bl.HOME = old
+
 
 class BuildLocatorsRoot(unittest.TestCase):
     def setUp(self):

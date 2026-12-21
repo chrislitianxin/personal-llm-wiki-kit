@@ -59,7 +59,26 @@ class EvalRuns(unittest.TestCase):
         code, out = self.call("compare", "--a", "base", "--b", "v2")
         self.assertEqual(code, 0)
         self.assertIn("0.50 -> 1.00", out)
-        self.assertIn("base: q1", self.call("flaky")[1])
+        flaky = self.call("flaky")[1]
+        self.assertIn("base: q1", flaky)
+        self.assertNotIn("v2: q1", flaky)
+
+    def test_failed_gate_is_a_regression(self):
+        self.write([row("r1", "q1", "PASS", gate=True), row("r2", "q1", "PASS", gate=False)])
+        code, out = self.call("compare")
+        self.assertEqual(code, 1)
+        self.assertIn("1 pass->fail", out)
+
+    def test_nothing_to_compare_exits_2(self):
+        self.write([row("r1", "q1", "PASS")])
+        self.assertEqual(self.call("compare")[0], 2)
+        self.write([row("r1", "q1", "PASS"), row("r2", "q1", "PASS")])
+        self.assertEqual(self.call("compare", "--a", "r1", "--b", "typo")[0], 2)
+
+    def test_reused_run_name_is_refused(self):
+        self.write([row("r1", "q1", "PASS"), row("r1", "q1", "FAIL")])
+        with self.assertRaises(SystemExit):
+            self.call("runs")
 
     def test_sign_test(self):
         self.assertEqual(eval_runs.sign_test(0, 0), 1.0)

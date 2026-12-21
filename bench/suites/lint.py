@@ -51,12 +51,16 @@ def run():
                                capture_output=True, text=True, timeout=60)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+        # lint.py --json always prints a list; empty stdout means it died (a traceback also exits 1).
         try:
-            issues = json.loads(p.stdout or "[]")
+            issues = json.loads(p.stdout) if p.stdout.strip() else None
         except ValueError:
+            issues = None
+        crashed = issues is None or p.returncode not in (0, 1)
+        if crashed:
             issues = [{"kind": "crash", "file": "", "detail": p.stderr[-300:]}]
         flagged = p.returncode == 1 and bool(issues)
-        ok = flagged == (c["expect"] == "flag") and p.returncode in (0, 1)
+        ok = not crashed and flagged == (c["expect"] == "flag")
         side = c["expect"]
         sides[(c["split"], side)] = sides.get((c["split"], side), 0) + 1
         shown = "; ".join(f"{i['kind']}:{i['file']}:{i['detail']}" for i in issues[:3])

@@ -73,9 +73,10 @@ def allowlisted_handles(root):
         return set()
     handles = set()
     for line in read(p).splitlines():
-        m = re.match(r"\s*-\s+(?:U[A-Z0-9]+\s+)?([a-z0-9][a-z0-9-]+)\s+\"", line)
+        # Same line format as capture_sessions.ALLOWLIST_LINE: any id, or none, before the handle.
+        m = re.match(r'^\s*[-*]\s+(?:(\S+)\s+)?([a-z][\w.@-]*)\s+"([^"]+)"', line)
         if m:
-            handles.add(m.group(1))
+            handles.add(m.group(2))
     return handles
 
 def history_slug(value):
@@ -154,15 +155,16 @@ def main():
                 why = "unclosed --- block" if text.startswith("---") else "no frontmatter block"
                 issues.append(("missing-frontmatter", rel, why))
             else:
-                # People pages carry name:, not slug:. Decision files are <date>-<slug>.md.
-                slug_m = re.search(r"^slug:[ \t]*[\"']?([^\s\"']+)", fm, re.MULTILINE)
+                # People pages carry name:, not slug:; repo pages carry repo:. Decision files are <date>-<slug>.md.
+                key = "(?:slug|repo)" if sub == "repos" else "slug"
+                slug_m = re.search(rf"^{key}:[ \t]*[\"']?([^\s\"']+)", fm, re.MULTILINE)
                 stem = name[:-3]
                 allowed = {stem, re.sub(r"^\d{4}-\d{2}-\d{2}-", "", stem)} if sub == "decisions" else {stem}
                 if not slug_m:
                     if sub in ("projects", "repos", "concepts"):
-                        issues.append(("missing-frontmatter", rel, "slug:"))
+                        issues.append(("missing-frontmatter", rel, "repo:" if sub == "repos" else "slug:"))
                 elif slug_m.group(1) not in allowed:
-                    issues.append(("slug-mismatch", rel, f"slug: {slug_m.group(1)} but file is {name}"))
+                    issues.append(("slug-mismatch", rel, f"{slug_m.group(0).split(':')[0]}: {slug_m.group(1)} but file is {name}"))
                 up = re.search(r"^updated:[ \t]*[\"']?([^\s\"']*)", fm, re.MULTILINE)
                 if not up:
                     issues.append(("missing-frontmatter", rel, "updated:"))

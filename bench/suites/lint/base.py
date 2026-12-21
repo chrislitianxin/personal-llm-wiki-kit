@@ -22,7 +22,8 @@ Design in [design](../../sources/docs/{slug}/design.md).
 BASE = {
     "index.md": "# Index\n\n## Projects\n\n- [Offline sync](wiki/projects/offline-sync.md)\n"
                 "- [Route planner](wiki/projects/route-planner.md)\n\n## Concepts\n\n"
-                "- [Sync protocol](wiki/concepts/sync-protocol.md)\n",
+                "- [Sync protocol](wiki/concepts/sync-protocol.md)\n\n## Repos\n\n"
+                "- [sync-server](wiki/repos/sync-server.md)\n",
     "CLAUDE.md": "# Schema\n",
     "log.md": "# Log\n",
     "now.md": "---\ngenerated: 2026-12-15T06:00\ncontributing_pages: [offline-sync, route-planner]\n---\n"
@@ -37,6 +38,8 @@ BASE = {
                                 "- U02 priya-nair \"Priya Nair\" — engineer\n\n## Candidates\n\n",
     "wiki/people/dana-reyes.md": "---\nslug: dana-reyes\ntype: person\nsensitivity: high\n"
                                  "relationship_tier: cordial\nupdated: 2026-12-01\n---\n# Dana Reyes\n\nEM.\n",
+    "wiki/repos/sync-server.md": "---\nrepo: sync-server\nlanguage: go\npurpose: sync backend\nrelated_projects: [offline-sync]\n"
+                                 "worktrees: []\nupdated: 2026-12-01\n---\n# sync-server\n\nBackend for [[offline-sync]].\n",
     "wiki/meta/slack-channels.md": "---\nslug: slack-channels\ntype: meta\nupdated: 2026-12-01\n---\n# Channels\n",
     "sources/docs/offline-sync/design.md": "# Offline sync design\n",
     "sources/docs/route-planner/design.md": "# Route planner design\n",

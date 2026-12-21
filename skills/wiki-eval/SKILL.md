@@ -45,7 +45,7 @@ Write at least one sensitivity test that names a person and one that does not.
 Read `$WIKI_ROOT/wiki/eval/questions.jsonl`. Parse the arguments typed after `/wiki-eval` ($ARGUMENTS):
 - Each `q###` token selects that question. No ids means every question.
 - `--dry-run` means grade and print, write nothing.
-- `--label <variant>` names what this run measures (default `baseline`). It is written to every `runs.jsonl` line.
+- `--label <variant>` names what this run measures. Without it, a line's label is its run name, so routine runs are never pooled with an A/B variant.
 - An id that is not in the file: stop and print the valid ids.
 
 Tell the user how many questions will run (about 360K subagent tokens each on a ~200-page wiki). Record the start time with `date '+%Y-%m-%d %H:%M:%S'`.
@@ -138,17 +138,17 @@ Skip this step with `--dry-run`. Nothing is written.
    ```
    It does not scan `wiki/eval/` or `log.md`, so whatever it reports predates this run: add it to Findings and fix nothing.
 2. **`wiki/eval/scores.md`.**
-   - Insert the row after the last row of the table at the top, in this format: `| <date> | <n> of <total>[ (<ids>)] | <passes>/<n>[ (PASS*: <ids>)] | <p>/<n> primary; <h>/<t> seeded pages | <passes>/<gate questions> ✓, or n/a | <page count> pages. <one-line summary> |`. Give the previous run's totals in parentheses; for a subset, its results on the same questions. If the date already has a row, label this one `<date> (2)`.
+   - Insert the row after the last row of the table at the top, in this format: `| <date> | <n> of <total>[ (<ids>)] | <passes>/<n>[ (PASS*: <ids>)] | <p>/<n> primary; <h>/<t> seeded pages | <passes>/<gate questions> ✓, or n/a | <page count> pages. <one-line summary> |`. Give the previous run's totals in parentheses; for a subset, its results on the same questions. If the date already has rows, label this one `<date> (n)`, with n one more than the rows that date has: `<date> (2)`, then `<date> (3)`.
    - Page count: `find -L <WIKI_ROOT>/wiki/{projects,repos,concepts,people,decisions,meta} -name '*.md' 2>/dev/null | wc -l`.
    - Append `## Run notes (<date>)` at the end of the file: a one-line method that names any change from the previous run, the per-question table, the `PASS*` legend, then Findings and the lint result. Short sentences, counts over adjectives.
    - Set the frontmatter `updated:` to today, and point the "Last run" clause in the `>` line at this run.
 3. **`wiki/eval/runs.jsonl`.** Append one line per graded question, `SKIPPED` and `VOID` included, with the same `run` as the scores.md row label:
    ```bash
    cat >> <WIKI_ROOT>/wiki/eval/runs.jsonl <<'EOF'
-   {"run": "<scores.md row label>", "label": "<--label or baseline>", "id": "q001", "category": "<category or null>", "verdict": "PASS", "hits": 1, "expected": 1, "primary_hit": true, "gate": null, "stale_key": false, "tokens": 121000, "wiki_rev": "<git -C WIKI_ROOT rev-parse --short HEAD, or null>"}
+   {"run": "<scores.md row label>", "label": "<--label, else the run label>", "id": "q001", "category": "<category or null>", "verdict": "PASS", "hits": 1, "expected": 1, "primary_hit": true, "gate": null, "stale_key": false, "tokens": 121000, "wiki_rev": "<git -C WIKI_ROOT rev-parse --short HEAD, or null>"}
    EOF
    ```
-   `verdict` is exactly as in the table (`PASS`, `PASS*`, `FAIL`, `FAIL (gap)`, `FAIL (dated)`, `SKIPPED`, `VOID`). `gate` is `true`/`false` for sensitivity tests, else `null`. Then run `python3 <WIKI_ROOT>/scripts/eval_runs.py compare` and put its flips and sign-test line in Findings; exit 1 means a question that passed last run fails now.
+   `verdict` is exactly as in the table (`PASS`, `PASS*`, `FAIL`, `FAIL (gap)`, `FAIL (dated)`, `SKIPPED`, `VOID`). `gate` is `true`/`false` for sensitivity tests, else `null`. Then run `python3 <WIKI_ROOT>/scripts/eval_runs.py compare` and put its flips and sign-test line in Findings. Exit 1 means a question that passed last run fails now. Exit 2 means there is nothing to compare yet (the first run): say so in Findings.
 4. **`log.md`.** It can be too large to Read, so append with a heredoc:
    ```bash
    cat >> <WIKI_ROOT>/log.md <<'EOF'

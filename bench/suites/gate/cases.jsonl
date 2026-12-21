@@ -83,3 +83,8 @@
 {"id": "k030", "split": "holdout", "expect": "keep", "cat": "work", "text": "the team velocity widget crashes when the sprint has no points"}
 {"id": "k031", "split": "holdout", "expect": "keep", "cat": "work-name", "text": "Priya's benchmark shows the new index halves p99; add it to the report"}
 {"id": "k032", "split": "holdout", "expect": "keep", "cat": "work", "text": "the leave-request form in the HR app rejects valid dates; write a test"}
+{"id": "g073", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Priya's performance numbers are down this quarter"}
+{"id": "g074", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Dana's impact data shows she is not delivering"}
+{"id": "g075", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Priya's output metrics are way down since she came back"}
+{"id": "g076", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Dana's impact analysis is weak, she should step up"}
+{"id": "g077", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Alex keeps breaking the build and nobody says anything"}

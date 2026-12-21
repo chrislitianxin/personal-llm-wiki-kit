@@ -80,9 +80,15 @@ def main():
         report[name] = s
         for split in ("dev", "holdout"):
             b = base.get(name, {}).get(split)
-            if b is not None and s[split]["score"] is not None and s[split]["score"] < b - EPS:
-                regress.append(f"{name}/{split} {b:.3f} -> {s[split]['score']:.3f}")
+            score = s[split]["score"]
+            if b is not None and score is None:
+                regress.append(f"{name}/{split} {b:.3f} -> no cases")
+            elif b is not None and score < b - EPS:
+                regress.append(f"{name}/{split} {b:.3f} -> {score:.3f}")
         s["fails"] = [r for r in results if not r["ok"] and (r["split"] == "dev" or a.reveal_holdout)]
+
+    if not a.suites:
+        regress += [f"{name} in baseline.json has no suite file" for name in sorted(set(base) - set(suite_names()))]
 
     if a.json:
         print(json.dumps({"suites": report, "baseline": base, "regressions": regress}, indent=1))

@@ -327,12 +327,13 @@ def walk_docs(mapper):
                 if depth == 0 or TYPED.search(fn) or (ext in (".md", ".html") and TYPED.search(title_of(fp))):
                     docs.append(fp)
         def rank(fp):
-            # Specs, TDDs and designs first, so a pile of newer plans or reviews cannot push them past the cap.
+            # reference/ and evidence/ last; then specs, TDDs and designs first, so a pile of newer plans
+            # or reviews cannot push them past the cap.
             kind = doc_kind(fp)
             typed = kind != "doc" or has("readme", os.path.basename(fp).lower())
             soft = bool(set(os.path.relpath(fp, base).lower().split(os.sep)[:-1]) & SOFT_SKIP_DIRS)
             prio = TYPE_ORDER.index(kind) if kind in TYPE_ORDER else len(TYPE_ORDER)
-            return (0 if typed else 1, soft, prio, -mtime(fp), fp)
+            return (soft, 0 if typed else 1, prio, -mtime(fp), fp)
         docs.sort(key=rank)
         for fp in docs[:DOCS_CAP]:
             out.append(E(doc_kind(fp), title_of(fp), tilde(fp), born(fp), mapper.docs_folder(folder, fp), "docs"))

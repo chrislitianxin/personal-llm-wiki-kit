@@ -19,7 +19,9 @@ can be pooled and two variants compared.
 
 compare prints each question that flipped, the paired counts and an exact two-sided sign
 test over the flips, so "B passed 2 more" can be told apart from noise. It exits 1 when a
-question that passed in A fails in B (a regression), 0 otherwise. Stdlib only.
+question that passed in A fails in B (a regression), 2 when there is nothing to compare
+(fewer than two runs, or an unknown run or label), 0 otherwise. A sensitivity question
+whose gate is false counts as failed. Stdlib only.
 """
 import argparse
 import json
@@ -38,7 +40,7 @@ def default_path():
 
 
 def load(path):
-    rows = []
+    rows, seen = [], {}
     with open(path, encoding="utf-8") as fh:
         for n, line in enumerate(fh, 1):
             line = line.strip()
@@ -52,6 +54,10 @@ def load(path):
                 if k not in r:
                     raise SystemExit(f"{path}:{n}: missing {k!r}")
             r.setdefault("label", r["run"])
+            if (r["run"], r["id"]) in seen:
+                raise SystemExit(f"{path}:{n}: run {r['run']!r} already has {r['id']} (line {seen[r['run'], r['id']]}); "
+                                 "give each run its own name")
+            seen[r["run"], r["id"]] = n
             rows.append(r)
     return rows
 
@@ -64,7 +70,7 @@ def runs_in_order(rows):
 
 
 def passed(r):
-    return r["verdict"].split(" ")[0] in PASS or r["verdict"] in PASS
+    return r["verdict"].split(" ")[0] in PASS and r.get("gate") is not False
 
 
 def counted(r):
@@ -122,13 +128,14 @@ def cmd_runs(rows, a):
 
 def cmd_compare(rows, a):
     order = list(runs_in_order(rows))
-    if not a.a or not a.b:
-        if len(order) < 2:
-            raise SystemExit("need two runs to compare; pass --a and --b")
+    if (not a.a or not a.b) and len(order) < 2:
+        print("need two runs to compare; pass --a and --b", file=sys.stderr)
+        return 2
     ka, kb = a.a or order[-2], a.b or order[-1]
     ra, rb = select(rows, ka), select(rows, kb)
     if not ra or not rb:
-        raise SystemExit(f"no rows for {ka if not ra else kb!r}; runs: {', '.join(order)}")
+        print(f"no rows for {ka if not ra else kb!r}; runs: {', '.join(order)}", file=sys.stderr)
+        return 2
     pa, pb = per_question(ra), per_question(rb)
     common = sorted(set(pa) & set(pb))
     cat = {r["id"]: r.get("category") or "-" for r in ra + rb}

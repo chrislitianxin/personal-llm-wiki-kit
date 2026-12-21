@@ -22,12 +22,16 @@ The bridge sessions on the owner's machine could not be read from this session, 
 
 ## Numbers
 
-| Suite | Script | dev before → after | holdout before → after |
+Main and this branch, scored on the same final cases:
+
+| Suite | Script | dev main → branch | holdout main → branch |
 |---|---|---|---|
-| gate | `capture_sessions.sensitive_match` | 0.602 → 1.000 | 0.503 → 0.921 (refreshed once) |
-| volatile | `check_volatile.py` | 0.781 → 1.000 | 0.682 → 0.875 (refreshed once) |
+| gate | `capture_sessions.sensitive_match` | 0.639 → 1.000 | 0.502 → 0.921 |
+| volatile | `check_volatile.py` | 0.705 → 1.000 | 0.833 → 0.875 |
 | locate | `build_locators.py` | 0.700 → 1.000 | 0.375 → 0.875 |
-| lint | `lint.py` | 0.650 → 1.000 | 0.750 → 0.938 |
+| lint | `lint.py` | 0.668 → 1.000 | 0.750 → 0.938 |
+
+The volatile holdout gain is one case (19 → 20 of 23). Its refreshed holdout happens to suit main, which scored 0.682 on the first holdout set.
 
 A full run takes about 2 seconds.
 
@@ -41,7 +45,7 @@ A full run takes about 2 seconds.
 ## What is still weak
 
 - **The gate is regexes.** On the refreshed holdout, 3 of 3 new people judgments phrased with no known word leaked ("dropping the ball on on-call handoffs", "stop micromanaging the team", "a competing offer"). The capture skill's re-check of its output remains necessary. A model-graded gate would need its own eval and cost.
-- **Small suites.** 10–40 cases each. One case moves holdout by 3–12 points. Grow them from real misses: each new miss in use becomes a dev case, and an equal number of fresh holdout cases.
+- **Small suites.** 18–76 cases each (volatile also runs the 143 regression sentences). One case moves holdout by 3–17 points. Grow them from real misses: each new miss in use becomes a dev case, and an equal number of fresh holdout cases.
 - **No end-to-end answer quality.** `bench/` scores scripts, not answers. That stays `/wiki-eval`'s job; `eval_runs.py` makes its runs comparable.
 
 ## What was built

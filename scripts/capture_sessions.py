@@ -88,6 +88,7 @@ SENSITIVE = re.compile(
     r"|\b(his|her) (work|attitude|performance|output|behaviou?r|effort|communication|ownership|growth|level)\b"
     r"|\b(raise|bring) (it|this|that) (up )?with (him|her|them)\b|\b(talk|speak) to (him|her) about\b"
     r"|\b(he|she|they)('s| is| are| has| have)? (been )?not (been )?good enough\b|\b(he|she|they) keeps (shipping|missing|breaking|dropping)\b"
+    r"|(?-i:\b[A-Z][a-z]+) keeps (missing|breaking|dropping) (the|his|her|their|deadlines|builds?|prs?|tickets|balls?)\b"
     r"|\b(growth|development|improvement) plan\b"
     r"|wiki/people/|\bpeople[- ]notes\b|calibration notes"
     # Judgments of people phrased without review words.
@@ -114,12 +115,12 @@ PEOPLE_EVAL = re.compile(
     r"|output (difference|gap)|talking points|make things right|\bmorale\b",
     re.I,
 )
-EVAL_WORDS = (r"(?:output|productivity|performance|impact|velocity|underperform\w*|underdeliver\w*|struggl\w*"
-              r"|attitude|behaviou?r|morale|commitment|reliab\w*|competen\w*|trust\w*|frustrat\w*"
-              r"|deadlines?|rating|promot\w*|talking points|growth|ownership|good enough|missed|weight|senior enough"
-              r"|checked out|disengaged|coasting|quiet|concerns?|quality)"
-              # A technical noun after the word makes it a thing, not a judgment: "impact analysis".
-              r"(?!\s+(?:analysis|dashboards?|reports?|charts?|graphs?|metrics?|tests?|budgets?|benchmarks?|numbers"
+EVAL_CORE = (r"(?:output|productivity|performance|impact|velocity|underperform\w*|underdeliver\w*|struggl\w*"
+             r"|attitude|behaviou?r|morale|commitment|reliab\w*|competen\w*|trust\w*|frustrat\w*"
+             r"|deadlines?|rating|promot\w*|talking points|growth|ownership|good enough|missed|weight|senior enough"
+             r"|checked out|disengaged|coasting|quiet|concerns?|quality)")
+# A technical noun after the word makes it a thing, not a judgment: "impact analysis".
+EVAL_WORDS = (EVAL_CORE + r"(?!\s+(?:analysis|dashboards?|reports?|charts?|graphs?|metrics?|tests?|budgets?|benchmarks?|numbers"
               r"|data|tab|panel|widget|regression|logs?|gates?|checks?|section)\b)")
 ALLOWLIST_LINE = re.compile(r'^\s*[-*]\s+(?:(\S+)\s+)?([a-z][\w.@-]*)\s+"([^"]+)"')
 CANDIDATE_HANDLE = re.compile(r"`([a-z]{2,}(?:-[a-z]{2,}){1,3})`")
@@ -166,7 +167,9 @@ NAMES = allowlist_names()
 _NAME_RX = name_regex(NAMES)
 NAME_ANY = re.compile(_NAME_RX) if _NAME_RX else None
 NAME_EVAL = re.compile(
-    _NAME_RX + r"(?:'s)?.{0,80}?\b(?i:" + EVAL_WORDS + r")\b"
+    # A person's own output, impact or rating is a judgment even with a technical noun after it.
+    _NAME_RX + r"'s\s+(?i:" + EVAL_CORE + r")\b"
+    r"|" + _NAME_RX + r"(?:'s)?.{0,80}?\b(?i:" + EVAL_WORDS + r")\b"
     r"|\b(?i:" + EVAL_WORDS + r")\b.{0,40}?" + _NAME_RX
     + r"|(?i:feedback (?:for|about|on|to)|review (?:for|of)|1[:-]1 with|prep for|relationship with|approach|"
       r"talk to|tell|telling|raise it with|think of|say to|speak (?:to|with)|conversation with|bring (?:it|this|that) up with) " + _NAME_RX
