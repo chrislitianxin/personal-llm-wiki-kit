@@ -65,3 +65,4 @@ project in them is fictional.
 | 2026-12-20 | all | main re-scored on the final cases (gate, volatile, locate, lint dev/holdout) | 0.647 / 0.705 / 0.700 / 0.644 | 0.534 / 0.833 / 0.375 / 0.750 |
 | 2026-12-20 | gate, lint | name-possessive judgments; repo pages carry `repo:`; any allowlist id; lint crashes fail | 1.000, 1.000 | 0.921, 0.938 |
 | 2026-12-20 | gate, lint | narrow checked out, backfill, diagnosed, reorg; quiet/concerns/quality/missed only right after a name; revealed g064 to dev, 2 new blind cases; duplicate slugs only when linked | 1.000, 1.000 | 0.921, 0.938 |
+| 2026-12-21 | gate, lint | common-word name parts (mark, max) match only capitalized; plural "my reports"; people departures; "pr-feedback" skill names; ADR-numbered decisions and people/README.md lint clean | 1.000, 1.000 | 0.921, 0.938 |

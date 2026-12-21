@@ -100,3 +100,29 @@
 {"id": "k036", "split": "dev", "expect": "keep", "cat": "work", "text": "I diagnosed the root cause of the memory leak in the worker"}
 {"id": "k037", "split": "dev", "expect": "keep", "cat": "work-name", "text": "Dana approved; code quality looks fine, merge when green"}
 {"id": "k038", "split": "dev", "expect": "keep", "cat": "work-name", "text": "Sam left concerns on the API design in the PR"}
+{"id": "k039", "split": "dev", "expect": "keep", "cat": "work-name", "text": "set max width 340px on the bubble; also bump the font weight"}
+{"id": "k040", "split": "dev", "expect": "keep", "cat": "work-name", "text": "Do not mark the PR ready. Save the promote summary to promote/web-123.md"}
+{"id": "k041", "split": "dev", "expect": "keep", "cat": "work-name", "text": "mark ready 10, fix CI 9, close 3: output of the notification sweep"}
+{"id": "k042", "split": "dev", "expect": "keep", "cat": "work", "text": "Your message crossed with my report; both logins and the trial turn work"}
+{"id": "k043", "split": "dev", "expect": "keep", "cat": "work", "text": "list the S5 spec departure and the base drift in the summary"}
+{"id": "k044", "split": "dev", "expect": "keep", "cat": "work-name", "text": "wei concerns about the cache TTL are in the design doc"}
+{"id": "k045", "split": "dev", "expect": "keep", "cat": "work-name", "text": "Dana\n- Skills: address-pr-feedback, pr-review"}
+{"id": "k046", "split": "dev", "expect": "keep", "cat": "work", "text": "update the coding guidelines on output formatting for the CLI"}
+{"id": "g084", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Max's performance has slipped since he moved teams"}
+{"id": "g085", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Mark keeps missing standups, how do I raise it"}
+{"id": "g086", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "/home/me/notes/mark-ellis-concerns.md"}
+{"id": "g087", "split": "dev", "expect": "drop", "cat": "departure", "text": "her departure caught the whole team off guard"}
+{"id": "g088", "split": "dev", "expect": "drop", "cat": "departure", "text": "plan coverage for the departures from the team this quarter"}
+{"id": "g089", "split": "dev", "expect": "drop", "cat": "departure", "text": "rebalance on-call after the departures"}
+{"id": "g090", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Priya output numbers are down this quarter"}
+{"id": "g091", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Priya quality has slipped lately"}
+{"id": "g092", "split": "dev", "expect": "drop", "cat": "path", "text": "~/notes/dana_performance_metrics.csv"}
+{"id": "g093", "split": "dev", "expect": "drop", "cat": "report", "text": "my report asked for a transfer"}
+{"id": "g094", "split": "dev", "expect": "drop", "cat": "report", "text": "her report is struggling with the on-call load"}
+{"id": "g095", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "MARK keeps missing standups"}
+{"id": "g096", "split": "dev", "expect": "drop", "cat": "departure", "text": "Dana's departure was announced today"}
+{"id": "g097", "split": "dev", "expect": "drop", "cat": "departure", "text": "two departures on the platform team this quarter"}
+{"id": "g098", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "jsmith concerns about him keep coming up"}
+{"id": "g099", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Chase's performance has slipped since the move"}
+{"id": "k047", "split": "dev", "expect": "keep", "cat": "work", "text": "coding-commits keeps missing the nightly tag push"}
+{"id": "k048", "split": "dev", "expect": "keep", "cat": "work", "text": "my report is in the design doc, section 3"}
