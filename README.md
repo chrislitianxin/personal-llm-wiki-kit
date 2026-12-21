@@ -150,6 +150,12 @@ the symlink problem. Without it, the skills fall back to `grep -R`. See INSTALL.
 | `templates/CLAUDE.md.tmpl` | The wiki schema: hard rules, page templates, workflows |
 | `templates/slack-channels.md.tmpl` | Channel rules the nightly scans and appends to; lives at `wiki/meta/slack-channels.md` |
 
+### Tuning the kit
+
+| Piece | Purpose |
+|---|---|
+| `evals/` | A fictional fixture wiki, 28 questions with regex keys (22 train, 6 holdout), a headless runner and a grader with no LLM, for scoring a change to `wiki-query` or the schema in minutes. `evals/LEDGER.md` records every change tried. See [evals/README.md](evals/README.md) |
+
 <details>
 <summary><b>Scripts and hook</b></summary>
 

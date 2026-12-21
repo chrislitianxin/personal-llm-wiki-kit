@@ -211,6 +211,10 @@ run copies an example `questions.jsonl` into `$WIKI_ROOT/wiki/eval/` and stops: 
 10–20 real questions with answer keys yourself, then run it. It costs about 360K
 subagent tokens per question, so it only runs when typed.
 
+To change the kit's own skills or schema, measure with the fixture eval instead: it needs
+no wiki and no keys of yours, and a run costs about $0.35 with haiku. See
+[evals/README.md](evals/README.md).
+
 ## Daily flow
 
 - **Morning**: `/wiki-inbox` to triage what the cron found overnight.

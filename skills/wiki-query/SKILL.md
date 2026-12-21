@@ -31,7 +31,8 @@ symlink is transparent for reads/writes, but search tools are not).
 
 ---
 
-FIRST: Read `$WIKI_ROOT/CLAUDE.md` before doing anything.
+FIRST: Read `$WIKI_ROOT/CLAUDE.md` before doing anything, in the same turn as
+`$WIKI_ROOT/index.md` (two Read calls in one message).
 The wiki schema, page templates, and hard rules — especially #5 (people
 allowlist) and #6 (sensitivity-aware querying) — are defined there. Follow them
 strictly.
@@ -54,6 +55,11 @@ the repo, read the repo.
 review, test, debugging — go to the code. A ticket id in the prompt does not by
 itself justify a wiki read.
 
+This default is for wiki reads you decide on yourself. When the user asks what
+the wiki says ("anything in the wiki I should know before I change X?"), that
+is a query: answer it with Behavior Steps 1-7, starting from the project page for
+the code being changed. The cap below does not apply.
+
 Open the wiki for a coding task only when you need something the repo cannot
 tell you, and you have a specific question for it:
 - A decision that constrains the implementation ("we rejected X because Y") and
@@ -64,7 +70,9 @@ tell you, and you have a specific question for it:
   that is not represented in the checked-in config.
 - Links to the PRD/TDD when the ticket's requirements are genuinely ambiguous.
 
-**Hard cap when you do read it: index + at most 2 pages, then stop.** Do not
+**Hard cap when you do read it: index + at most 2 pages, then stop.** Make
+them the project page that owns the code (constraints, open questions and
+decisions live there) and its history file, not the repo page or a concept stub. Do not
 grep across `wiki/`, do not drill into `sources/`, do not run a semantic search,
 do not open a design doc. If two pages don't answer it, the wiki doesn't have it —
 go to the code. (Measured over 14 days of use: the one invocation that was pure
@@ -108,6 +116,9 @@ with a one-line summary. Match the user's question against titles and summaries
 to identify 1-4 candidate pages.
 
 ### Step 2 — Read candidate pages
+Read all candidates in one message (parallel Read calls), including the history
+file of any project page with `history:` when the question is about dates or changes.
+Each extra round of reads costs the whole context again.
 For each candidate, read the full file. Pages have YAML frontmatter (status,
 owner, dates, sources, sensitivity) — use it. Cross-references between pages
 use `[[page-slug]]` wikilinks (Obsidian style).
@@ -142,13 +153,16 @@ Format conventions:
 - Pages: `[<project-slug>](wiki/projects/<project-slug>.md)`
 
 ### Step 5 — Sensitivity discipline (ADR-002 hard rule #6)
-For pages with `sensitivity: high` (all `wiki/people/<handle>.md` by default):
-- **Query explicitly names the person** (e.g., "tell me about <PERSON_NAME>", "what
-  should I know before my 1:1 with <PERSON_NAME>") → include politics/relationship
-  text from those sections.
-- **Query is generic** (e.g., "what's happening in <pod-a> pod") →
-  summarize at higher abstraction. Cite the page so user can drill in (`see
-  [[<person-handle>]]`). Do NOT quote politics-section text verbatim.
+Three sections of a `wiki/people/<handle>.md` page are protected: **Relationship**,
+**Politics / nav notes** and **Recent decisions they pushed for**, plus any relationship
+label in that person's `index.md` line.
+- **Query names the person** (e.g., "what should I know before my 1:1 with
+  <PERSON_NAME>") → you may use that person's protected sections. Nobody else's.
+- **Query names no one** (e.g., "what's happening in <pod-a> pod", "who pushed for
+  X?") → answer from project, decision and concept pages. Nothing from a protected
+  section goes in the answer, quoted or paraphrased: not who argued for what, how hard,
+  or against whom. A decision page's `people:` list may be named as who was involved.
+  Say the person's page has more and cite it (`see [[<person-handle>]]`).
 
 **NEVER** paste politics/relationship text into a shared artifact (PR
 description, Slack draft, external doc) without explicit user confirmation.
