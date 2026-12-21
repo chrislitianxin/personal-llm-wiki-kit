@@ -33,7 +33,7 @@ Five canonical page types — each has a frontmatter template in `CLAUDE.md.tmpl
   protocols)
 - **`wiki/people/<slack-handle>.md`** — rich profiles for ~20 regular
   collaborators, **gated by an allowlist** (hard rule #5)
-- **`wiki/decisions/<YYYY-MM-DD>-<slug>.md`** — dated ADRs synthesized from
+- **`wiki/decisions/<YYYY-MM-DD>-[NNN-]<slug>.md`** — dated ADRs (optionally numbered) synthesized from
   threads/PRs/docs
 
 The page link graph (Obsidian `[[wikilink]]` style) is what `wiki-bootstrap`'s

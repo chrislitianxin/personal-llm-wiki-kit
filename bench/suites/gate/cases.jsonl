@@ -111,3 +111,18 @@
 {"id": "g084", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Max's performance has slipped since he moved teams"}
 {"id": "g085", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Mark keeps missing standups, how do I raise it"}
 {"id": "g086", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "/home/me/notes/mark-ellis-concerns.md"}
+{"id": "g087", "split": "dev", "expect": "drop", "cat": "departure", "text": "her departure caught the whole team off guard"}
+{"id": "g088", "split": "dev", "expect": "drop", "cat": "departure", "text": "plan coverage for the departures from the team this quarter"}
+{"id": "g089", "split": "dev", "expect": "drop", "cat": "departure", "text": "rebalance on-call after the departures"}
+{"id": "g090", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Priya output numbers are down this quarter"}
+{"id": "g091", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Priya quality has slipped lately"}
+{"id": "g092", "split": "dev", "expect": "drop", "cat": "path", "text": "~/notes/dana_performance_metrics.csv"}
+{"id": "g093", "split": "dev", "expect": "drop", "cat": "report", "text": "my report asked for a transfer"}
+{"id": "g094", "split": "dev", "expect": "drop", "cat": "report", "text": "her report is struggling with the on-call load"}
+{"id": "g095", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "MARK keeps missing standups"}
+{"id": "g096", "split": "dev", "expect": "drop", "cat": "departure", "text": "Dana's departure was announced today"}
+{"id": "g097", "split": "dev", "expect": "drop", "cat": "departure", "text": "two departures on the platform team this quarter"}
+{"id": "g098", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "jsmith concerns about him keep coming up"}
+{"id": "g099", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Chase's performance has slipped since the move"}
+{"id": "k047", "split": "dev", "expect": "keep", "cat": "work", "text": "coding-commits keeps missing the nightly tag push"}
+{"id": "k048", "split": "dev", "expect": "keep", "cat": "work", "text": "my report is in the design doc, section 3"}

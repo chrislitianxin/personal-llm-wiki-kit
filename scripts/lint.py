@@ -33,6 +33,8 @@ TIER_ENUM = {"close-ally", "friendly-collaborator", "cordial", "watch"}
 PAGE_DIRS = ("projects", "repos", "concepts", "people", "decisions", "meta")
 # Page types with a frontmatter template in CLAUDE.md: each page needs a closed block with slug and updated.
 FM_DIRS = ("projects", "repos", "concepts", "people", "decisions")
+# Files in a page folder that are not pages: the allowlist and folder READMEs.
+NON_PAGE_FILES = ("allowlist.md", "README.md")
 DATE_RX = re.compile(r"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$")
 
 def is_wiki_root(d):
@@ -129,7 +131,7 @@ def main():
     for d in PAGE_DIRS:
         dd = os.path.join(root, "wiki", d)
         for fn in (os.listdir(dd) if os.path.isdir(dd) else []):
-            if fn.endswith(".md") and fn != "allowlist.md":
+            if fn.endswith(".md") and fn not in NON_PAGE_FILES:
                 stems.setdefault(fn[:-3], []).append(f"wiki/{d}/{fn}")
     linked = set()
     wl = re.compile(r"\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]")
@@ -147,7 +149,7 @@ def main():
         if not text.strip():
             issues.append(("empty-page", rel, "no content; delete it or write the page"))
             continue
-        if sub in FM_DIRS and name not in ("allowlist.md", "README.md"):
+        if sub in FM_DIRS and name not in NON_PAGE_FILES:
             if not fm:
                 why = "unclosed --- block" if text.startswith("---") else "no frontmatter block"
                 issues.append(("missing-frontmatter", rel, why))
@@ -167,7 +169,7 @@ def main():
                     issues.append(("missing-frontmatter", rel, "updated:"))
                 elif not DATE_RX.match(up.group(1)):
                     issues.append(("bad-date", rel, f"updated: {up.group(1)}"))
-        if sub == "people" and name not in ("allowlist.md", "README.md") and name[:-3] not in handles | set(args.owner):
+        if sub == "people" and name not in NON_PAGE_FILES and name[:-3] not in handles | set(args.owner):
             issues.append(("people-not-allowlisted", rel, f"{name[:-3]} is not on wiki/people/allowlist.md"))
 
         # 1. relative markdown links resolve (percent-encoded and <angle> forms too)

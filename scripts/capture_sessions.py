@@ -92,7 +92,7 @@ SENSITIVE = re.compile(
     r"|\b(growth|development|improvement) plan\b"
     r"|wiki/people/|\bpeople[- ]notes\b|calibration notes"
     # Judgments of people phrased without review words.
-    r"|\bdirect reports?\b|\b(my|his|her|their) reports\b(?!\s+(on|about|for|of|folder|dir|directory|page|template|script|card|tab)\b)"
+    r"|\bdirect reports?\b|\b(my|his|her|their) report (wants|asked|seems|keeps|told|said|quit|resigned|is (struggling|burn\w+|underperform\w*|leaving|on leave|upset|frustrated|unhappy))\b|\b(my|his|her|their) reports\b(?!\s+(on|about|for|of|folder|dir|directory|page|template|script|card|tab)\b)"
     r"|\b(on|in) (my|our|the) team (is|are|was|who)\b|\b(weakest|strongest|worst|best) (engineer|person|member|report|performer|hire)s?\b"
     r"|\bflight risk\b|\bcoasting\b|\bdisengaged\b|\b(he|she|they)('s| is| are| seems| seem| has been| have been)? (totally |completely )?checked out\b|\bpull(ing|s)? (his|her|their) weight\b"
     r"|\bnot (senior|experienced|strong|technical) enough\b|\b(isn't|is not|not|aren't) ready to (lead|own|manage|run)\b"
@@ -106,7 +106,8 @@ SENSITIVE = re.compile(
     r"|\b(medical|parental|maternity|paternity|sick|bereavement|stress|mental health) leave\b|\bburn(ed|t)?[- ]?out\b"
     r"|\bfamily emergency\b|\b(health|mental health) (issue|problem|condition)s?\b|\bdiagnosed with\b|\b(a|her|his|their|my) diagnosis\b"
     # Reorgs and departures.
-    r"|\b(the|a|our|team|org|pod|company|upcoming|next|recent)[- ]reorg(anization)?s?\b|\breorg(anization)? (plan|announcement|news|rumou?rs?)\b|\bwho moves to\b|\b(his|her|their) departure\b|\bdepartures? (from|of) (the |our )?(team|company|org|pod|group)\b|\bafter the departures\b"
+    r"|\b(the|a|our|team|org|pod|company|upcoming|next|recent)[- ]reorg(anization)?s?\b|\breorg(anization)? (plan|announcement|news|rumou?rs?)\b|\bwho moves to\b|\b(his|her|their|\w+'s) departure\b|\bdepartures? (from|of|on|in) (the |our |a )?(\w+ )?(team|company|org|pod|group)\b"
+    r"|\b(team|org|pod)[- ]departures?\b|\bafter the departures\b"
     r"|\b(team|people|engineer|report)s? ratings?\b",
     re.I,
 )
@@ -127,6 +128,8 @@ EVAL_WORDS = (EVAL_CORE + r"(?!\s+(?:analysis|dashboards?|charts?|graphs?|metric
               r"|data|tab|panel|widget|regression|logs?|gates?|checks?|section)\b)")
 ALLOWLIST_LINE = re.compile(r'^\s*[-*]\s+(?:(\S+)\s+)?([a-z][\w.@-]*)\s+"([^"]+)"')
 CANDIDATE_HANDLE = re.compile(r"`([a-z]{2,}(?:-[a-z]{2,}){1,3})`")
+# A candidate bullet marked this way (a bot, a team alias) adds no names.
+NOT_A_PERSON = re.compile(r"\bnot a (?:person|human)\b(?!\s+(?:i|we|you|they|he|she)\b)", re.I)
 # Name parts that are also ordinary words ("mark ready", "max width") match only as a capitalized name.
 COMMON_WORDS = frozenset(
     "mark max pat grace jack coding chase will may june april august joy hope page rich ray lane drew ivy frank "
@@ -151,11 +154,11 @@ def allowlist_names(path=None):
             full = re.sub(r"[()]", " ", m.group(3))
             names.add(" ".join(full.split()))
             parts = [m.group(2)] + full.split()
-        elif re.match(r"\s*[-*]\s", line) and "not a person" not in line.lower():
+        elif re.match(r"\s*[-*]\s", line) and not NOT_A_PERSON.search(line):
             for h in CANDIDATE_HANDLE.findall(line.split(" — ")[0]):
                 names.add(h)
                 first = h.split("-")[0]
-                if len(first) >= 5 and first not in COMMON_WORDS:
+                if len(first) >= 5:
                     names.add(first)
         for part in parts:
             if len(part) >= 3 and part.lower() != OWNER.lower():
@@ -164,28 +167,53 @@ def allowlist_names(path=None):
     return sorted(names, key=lambda n: (-len(n), n.lower()))
 
 
-def name_regex(names):
+def name_regex(names, capitalized=False):
+    """Names in any case, except common-word parts (and every name when capitalized=True),
+    which match only as "Mark" or "MARK"."""
     if not names:
         return None
-    word = [n for n in names if n.lower() in COMMON_WORDS]
-    rest = [n for n in names if n.lower() not in COMMON_WORDS]
+    word = [n for n in names if capitalized or n.lower() in COMMON_WORDS]
+    rest = [n for n in names if n not in word]
     alts = []
     if rest:
         alts.append(r"(?i:" + "|".join(map(re.escape, rest)) + r")")
     if word:
-        alts.append("|".join(re.escape(n[:1].upper() + n[1:].lower()) for n in word))
+        forms = {f for n in word for f in (n[:1].upper() + n[1:].lower(), n.upper())}
+        alts.append("|".join(map(re.escape, sorted(forms, key=lambda f: (-len(f), f)))))
     return r"(?<![\w-])(?:" + "|".join(alts) + r")(?![\w-])"
+
+
+def allowlist_handles(path=None):
+    """Handles of listed people and of person candidates."""
+    path = path or os.path.join(WIKI, "wiki/people/allowlist.md")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            lines = fh.readlines()
+    except OSError:
+        return set()
+    out = set()
+    for line in lines:
+        m = ALLOWLIST_LINE.match(line)
+        if m:
+            out.add(m.group(2))
+        elif re.match(r"\s*[-*]\s", line) and not NOT_A_PERSON.search(line):
+            out.update(CANDIDATE_HANDLE.findall(line.split(" — ")[0]))
+    return {h for h in out if h.lower() != OWNER.lower()}
 
 
 NAMES = allowlist_names()
 _NAME_RX = name_regex(NAMES)
 # Full names and handles: specific enough to judge "li-wei-concerns.md" without an apostrophe.
-_FULL_RX = name_regex([n for n in NAMES if " " in n or "-" in n]) or _NAME_RX
+_HANDLES = allowlist_handles()
+_FULL_RX = name_regex([n for n in NAMES if " " in n or "-" in n or n in _HANDLES]) or _NAME_RX
+_TITLE_RX = name_regex(NAMES, capitalized=True)
 NAME_ANY = re.compile(_NAME_RX) if _NAME_RX else None
 NAME_EVAL = re.compile(
     # A person's own output, impact or rating is a judgment even with a technical noun after it.
-    _NAME_RX + r"'s\s+(?i:" + EVAL_CORE + "|" + EVAL_POSSESSIVE + r")\b"
-    r"|" + _FULL_RX + r"\s+(?i:" + EVAL_CORE + "|" + EVAL_POSSESSIVE + r")\b"
+    _NAME_RX + r"(?:'s)?\s+(?i:" + EVAL_CORE + r")\b"
+    r"|" + _NAME_RX + r"'s\s+(?i:" + EVAL_POSSESSIVE + r")\b"
+    # "quality", "concerns" right after a bare name part ("wei concerns") are too often about work.
+    r"|(?:" + _FULL_RX + "|" + _TITLE_RX + r")\s+(?i:" + EVAL_POSSESSIVE + r")\b"
     r"|" + _NAME_RX + r"(?:'s)?.{0,80}?\b(?i:" + EVAL_WORDS + r")\b"
     r"|\b(?i:" + EVAL_WORDS + r")\b.{0,40}?" + _NAME_RX
     + r"|(?i:feedback (?:for|about|on|to)|review (?:for|of)|1[:-]1 with|prep for|relationship with|approach|"
