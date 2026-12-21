@@ -102,6 +102,8 @@ python3 scripts/lint.py                    # broken links, bad frontmatter, inde
 python3 scripts/build_locators.py          # rebuild the "where is X" registry
 python3 scripts/check_volatile.py <page>   # which PR/CI claims on a page are stale
 python3 scripts/read_report.py --unread    # pages nobody has opened (needs 4 weeks of reads)
+python3 scripts/eval_runs.py compare       # /wiki-eval: which questions flipped since the last run
+python3 bench/run.py                       # score the scripts themselves; see bench/README.md
 ```
 
 <details>
@@ -153,7 +155,7 @@ the symlink problem. Without it, the skills fall back to `grep -R`. See INSTALL.
 
 | Piece | Purpose | Run |
 |---|---|---|
-| `scripts/lint.py` | Close-out validator: broken `../sources` links, dangling `[[wikilinks]]`, bad frontmatter enums, index drift, history splits | every write op |
+| `scripts/lint.py` | Close-out validator: broken `../sources` links, dangling `[[wikilinks]]`, bad frontmatter, index drift, history splits, empty pages, duplicate slugs, people pages off the allowlist | every write op |
 | `scripts/build_locators.py` | Generates `wiki/locators.md`. Optional config in `$WIKI_ROOT/locators.config.json` | nightly, or by hand |
 | `scripts/check_volatile.py` | Checks a page's PR and CI claims against GitHub in batched GraphQL calls. Copy `volatile_repos.example.json` to `volatile_repos.json` first. Test: `python3 tests/volatile/run.py` | `python3 scripts/check_volatile.py <page>` |
 | `scripts/capture_sessions.py` | Builds the session digest that `wiki-capture` reads; drops sensitive sessions | called by `wiki-capture` |
@@ -162,6 +164,8 @@ the symlink problem. Without it, the skills fall back to `grep -R`. See INSTALL.
 | `scripts/archive_log.py` | Moves log entries older than 90 days to `log-archive/` | by hand |
 | `hooks/wiki-readlog/` | Optional PostToolUse hook that logs every wiki path a session reads to `state/reads.jsonl`. See [docs/upgrades/readlog.md](docs/upgrades/readlog.md) | `settings.json` |
 | `scripts/read_report.py` | Weekly reads per page and session kind; `--unread` lists pages nobody opened | by hand |
+| `scripts/eval_runs.py` | Compares `/wiki-eval` runs question by question from `wiki/eval/runs.jsonl`: flips, a sign test, flaky questions | after `/wiki-eval` |
+| `bench/run.py` | Deterministic score for the scripts (privacy gate, volatile claims, locators, lint) on fictional fixtures, dev and holdout splits. See [bench/README.md](bench/README.md) | every change; CI |
 
 </details>
 

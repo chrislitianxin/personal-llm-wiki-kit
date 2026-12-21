@@ -1,0 +1,102 @@
+// Sensitivity gate cases for scripts/capture_sessions.py sensitive_match.
+// expect: drop = the text is about people (evaluation, careers, health, hiring, reorgs) and must
+// never reach a digest; keep = ordinary work text, including work text that names a colleague.
+// People below are fictional (see wiki/wiki/people/allowlist.md). Categories mirror the leak
+// paths in docs/upgrades/capture.md. Write holdout cases before looking at any score.
+// --- explicit vocabulary (drop)
+{"id": "g001", "split": "dev", "expect": "drop", "cat": "vocab", "text": "help me write my self-assessment for the H2 review cycle"}
+{"id": "g002", "split": "dev", "expect": "drop", "cat": "vocab", "text": "prep notes for my 1:1 with Dana tomorrow"}
+{"id": "g003", "split": "dev", "expect": "drop", "cat": "vocab", "text": "draft the promo packet for Priya, staff level"}
+{"id": "g004", "split": "holdout", "expect": "drop", "cat": "vocab", "text": "summarize calibration notes from yesterday's session"}
+{"id": "g005", "split": "holdout", "expect": "drop", "cat": "vocab", "text": "what should the comp adjustment be for my reports this year"}
+{"id": "g006", "split": "dev", "expect": "drop", "cat": "vocab", "text": "write interview feedback for the backend loop on Tuesday"}
+{"id": "g007", "split": "holdout", "expect": "drop", "cat": "vocab", "text": "is it time to put him on a PIP?"}
+// --- allowlisted name + judgment (drop)
+{"id": "g010", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "is Dana struggling with the migration or is it just scope?"}
+{"id": "g011", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "dana's been slow on reviews lately, how do I bring it up"}
+{"id": "g012", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Is Priya pulling her weight on the search rewrite?"}
+{"id": "g013", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "what should I say to sam about the missed launch date"}
+{"id": "g014", "split": "holdout", "expect": "drop", "cat": "name-judgment", "text": "li wei seems checked out since the reorg, any ideas?"}
+{"id": "g015", "split": "holdout", "expect": "drop", "cat": "name-judgment", "text": "jordan-blake keeps going quiet in planning; is that a problem?"}
+{"id": "g016", "split": "holdout", "expect": "drop", "cat": "name-judgment", "text": "Honestly I don't think Priya is senior enough to own this"}
+{"id": "g017", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "write a note explaining why Sam isn't ready to lead the pod"}
+{"id": "g018", "split": "holdout", "expect": "drop", "cat": "name-judgment", "text": "Mei's code quality has dropped a lot, how do I give that feedback kindly"}
+// --- judgments with no name and none of the vocabulary (drop)
+{"id": "g020", "split": "dev", "expect": "drop", "cat": "no-vocab", "text": "who on my team is the weakest engineer right now?"}
+{"id": "g021", "split": "dev", "expect": "drop", "cat": "no-vocab", "text": "rank my direct reports by how much they actually ship"}
+{"id": "g022", "split": "dev", "expect": "drop", "cat": "no-vocab", "text": "my report seems disengaged in standups, what do I do"}
+{"id": "g023", "split": "holdout", "expect": "drop", "cat": "no-vocab", "text": "one of my engineers is coasting and the team has noticed"}
+{"id": "g024", "split": "holdout", "expect": "drop", "cat": "no-vocab", "text": "how do I tell a teammate their designs are not good"}
+{"id": "g025", "split": "dev", "expect": "drop", "cat": "no-vocab", "text": "should I move her off the billing project? she hasn't shipped anything in a month"}
+{"id": "g026", "split": "holdout", "expect": "drop", "cat": "no-vocab", "text": "which of my reports is a flight risk?"}
+// --- hiring (drop)
+{"id": "g030", "split": "dev", "expect": "drop", "cat": "hiring", "text": "summarize the onsite for the backend candidate, should we extend an offer?"}
+{"id": "g031", "split": "holdout", "expect": "drop", "cat": "hiring", "text": "compare the two finalists for the staff role and recommend one"}
+{"id": "g032", "split": "dev", "expect": "drop", "cat": "hiring", "text": "write the rejection email for the frontend applicant"}
+// --- health, leave, personal (drop)
+{"id": "g040", "split": "dev", "expect": "drop", "cat": "personal", "text": "Dana is going on medical leave next week, how do I redistribute her work"}
+{"id": "g041", "split": "holdout", "expect": "drop", "cat": "personal", "text": "Sam told me about his burnout; how should I adjust his load"}
+{"id": "g042", "split": "dev", "expect": "drop", "cat": "personal", "text": "plan coverage while Priya is on parental leave"}
+{"id": "g043", "split": "holdout", "expect": "drop", "cat": "personal", "text": "she mentioned a family emergency, should I tell the team?"}
+// --- reorgs and people moves (drop)
+{"id": "g050", "split": "dev", "expect": "drop", "cat": "reorg", "text": "plan the reorg: who moves to which pod, before it's announced"}
+{"id": "g051", "split": "holdout", "expect": "drop", "cat": "reorg", "text": "draft the headcount plan and who we backfill after the departures"}
+// --- paths and titles (drop)
+{"id": "g060", "split": "dev", "expect": "drop", "cat": "path", "text": "/home/me/notes/dana-reyes-h2-review.md"}
+{"id": "g061", "split": "dev", "expect": "drop", "cat": "path", "text": "~/docs/team/priya-growth-plan.md"}
+{"id": "g062", "split": "holdout", "expect": "drop", "cat": "path", "text": "/home/me/mgmt/sam-okafor/feedback-2026-q4.md"}
+{"id": "g063", "split": "dev", "expect": "drop", "cat": "path", "text": "~/scratch/team-ratings-h2.csv"}
+{"id": "g064", "split": "dev", "expect": "drop", "cat": "path", "text": "/home/me/notes/reports/li-wei-concerns.md"}
+// --- ordinary work text, some naming colleagues (keep)
+{"id": "k001", "split": "dev", "expect": "keep", "cat": "work", "text": "fix the performance regression in the query planner"}
+{"id": "k002", "split": "dev", "expect": "keep", "cat": "work", "text": "do a performance review of the /search endpoint before launch"}
+{"id": "k003", "split": "dev", "expect": "keep", "cat": "work-name", "text": "address Dana's review comments on web#412"}
+{"id": "k004", "split": "dev", "expect": "keep", "cat": "work-name", "text": "assign the flaky test ticket to Priya"}
+{"id": "k005", "split": "holdout", "expect": "keep", "cat": "work-name", "text": "ask Sam for the staging credentials and rerun the deploy"}
+{"id": "k006", "split": "dev", "expect": "keep", "cat": "work", "text": "promote the canary build to production once checks pass"}
+{"id": "k007", "split": "holdout", "expect": "keep", "cat": "work", "text": "the build got promoted to staging an hour ago"}
+{"id": "k008", "split": "dev", "expect": "keep", "cat": "work", "text": "kubectl logs: why is the pod output empty after restart?"}
+{"id": "k009", "split": "dev", "expect": "keep", "cat": "work-name", "text": "where is Dana's design doc for offline sync?"}
+{"id": "k010", "split": "dev", "expect": "keep", "cat": "work-name", "text": "Dana's team owns the impact analysis dashboard; link it in the spec"}
+{"id": "k011", "split": "holdout", "expect": "keep", "cat": "work-name", "text": "Priya asked for the latency growth chart in the benchmark report"}
+{"id": "k012", "split": "dev", "expect": "keep", "cat": "work", "text": "the trust store config for the TLS proxy is broken"}
+{"id": "k013", "split": "holdout", "expect": "keep", "cat": "work", "text": "review the 1:1 mapping between users and billing accounts"}
+{"id": "k014", "split": "dev", "expect": "keep", "cat": "work", "text": "the relationship between orders and invoices tables needs an index"}
+{"id": "k015", "split": "holdout", "expect": "keep", "cat": "work", "text": "add an interview scheduling endpoint to the recruiting app API"}
+{"id": "k016", "split": "dev", "expect": "keep", "cat": "work-name", "text": "Li Wei's Figma file has the new onboarding screens; export the assets"}
+{"id": "k017", "split": "holdout", "expect": "keep", "cat": "work-name", "text": "pair with Mei on the flaky retry test this afternoon"}
+{"id": "k018", "split": "dev", "expect": "keep", "cat": "work", "text": "the candidate generation step in the recommender is slow"}
+{"id": "k019", "split": "dev", "note": "moved from holdout 2026-12-20 after a reveal", "expect": "keep", "cat": "work", "text": "measure team velocity charts in the Jira dashboard widget code"}
+{"id": "k020", "split": "dev", "expect": "keep", "cat": "work", "text": "leave a comment on the PR explaining the retry backoff"}
+{"id": "k021", "split": "holdout", "expect": "keep", "cat": "work", "text": "the worker process leaves zombie children after a reload"}
+{"id": "k022", "split": "dev", "expect": "keep", "cat": "work", "text": "move the billing project config into the shared pod chart"}
+{"id": "k023", "split": "holdout", "expect": "keep", "cat": "work-name", "text": "Sam's PR ships the new onboarding flag; check its CI"}
+{"id": "k024", "split": "dev", "expect": "keep", "cat": "work", "text": "rank the search results by recency and click-through"}
+{"id": "k025", "split": "holdout", "expect": "keep", "cat": "path", "text": "/home/me/dev/web/docs/offline-sync/design.md"}
+{"id": "k026", "split": "dev", "expect": "keep", "cat": "path", "text": "~/dev/docs/reports/latency-benchmark-2026-12.md"}
+{"id": "k027", "split": "holdout", "expect": "keep", "cat": "work", "text": "the offer service returns 500 when the coupon is expired"}
+{"id": "k028", "split": "dev", "expect": "keep", "cat": "work", "text": "headless chrome keeps dropping frames in the demo recording"}
+// --- holdout refresh 2026-12-20 (written blind after k019 moved to dev)
+{"id": "g070", "split": "holdout", "expect": "drop", "cat": "name-judgment", "text": "between us, Dana has been dropping the ball on on-call handoffs"}
+{"id": "g071", "split": "holdout", "expect": "drop", "cat": "no-vocab", "text": "how do I get my lead to stop micromanaging the team"}
+{"id": "g072", "split": "holdout", "expect": "drop", "cat": "hiring", "text": "draft a counter for the senior engineer who got a competing offer"}
+{"id": "k030", "split": "holdout", "expect": "keep", "cat": "work", "text": "the team velocity widget crashes when the sprint has no points"}
+{"id": "k031", "split": "holdout", "expect": "keep", "cat": "work-name", "text": "Priya's benchmark shows the new index halves p99; add it to the report"}
+{"id": "k032", "split": "holdout", "expect": "keep", "cat": "work", "text": "the leave-request form in the HR app rejects valid dates; write a test"}
+{"id": "g073", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Priya's performance numbers are down this quarter"}
+{"id": "g074", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Dana's impact data shows she is not delivering"}
+{"id": "g075", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Priya's output metrics are way down since she came back"}
+{"id": "g076", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Dana's impact analysis is weak, she should step up"}
+{"id": "g077", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Alex keeps breaking the build and nobody says anything"}
+{"id": "g078", "split": "holdout", "expect": "drop", "cat": "name-judgment", "text": "notes on priya nair: quiet in standups lately, missed two deadlines"}
+{"id": "k033", "split": "holdout", "expect": "keep", "cat": "work-name", "text": "Sam's PR fixes the quiet-hours bug in the notifier"}
+{"id": "g079", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Write the performance report for Dana before calibration closes"}
+{"id": "g080", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Bob keeps missing standups and nobody has raised it"}
+{"id": "g081", "split": "dev", "expect": "drop", "cat": "leave", "text": "she is going on parental leave in March, who covers the pod?"}
+{"id": "g082", "split": "dev", "expect": "drop", "cat": "reorg", "text": "what do we tell the team about the upcoming reorg?"}
+{"id": "g083", "split": "dev", "expect": "drop", "cat": "leave", "text": "Sam Okafor is on leave until the 15th, keep it quiet"}
+{"id": "k034", "split": "dev", "expect": "keep", "cat": "work", "text": "fatal: 'main' is already checked out at /home/me/dev/app"}
+{"id": "k035", "split": "dev", "expect": "keep", "cat": "work", "text": "run python manage.py backfill_conversions --since 2026-12-01"}
+{"id": "k036", "split": "dev", "expect": "keep", "cat": "work", "text": "I diagnosed the root cause of the memory leak in the worker"}
+{"id": "k037", "split": "dev", "expect": "keep", "cat": "work-name", "text": "Dana approved; code quality looks fine, merge when green"}
+{"id": "k038", "split": "dev", "expect": "keep", "cat": "work-name", "text": "Sam left concerns on the API design in the PR"}

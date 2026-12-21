@@ -1,0 +1,13 @@
+# People allowlist (bench fixture: fictional people)
+
+## Active
+
+- U01AAAA dana-reyes "Dana Reyes" — EM, platform pod
+- U01BBBB priya-nair "Priya Nair" — staff engineer, search
+- U01CCCC sam-okafor "Sam Okafor" — PM, growth
+- U01DDDD li-wei "Li Wei" — designer
+
+## Candidates
+
+- `jordan-blake` — mentioned 4 times in #search-dev
+- `mei-tanaka` — mentioned 3 times in PR reviews

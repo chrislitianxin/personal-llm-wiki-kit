@@ -4,7 +4,9 @@ Wiki consistency linter — the close-out gate for the personal-llm-wiki-kit.
 
 Catches the mechanical failure modes that recur when an LLM maintains a wiki:
 broken `../sources` links, dangling `[[wikilinks]]`, invalid frontmatter enums,
-index drift, and schema-v2 history splits. Wire it into the ingest / distill /
+index drift, schema-v2 history splits, empty pages, missing or unclosed frontmatter,
+a `slug:` that disagrees with the file name, an invalid `updated:` date, two pages
+sharing a slug, and people pages for handles not on the allowlist (hard rule 5). Wire it into the ingest / distill /
 bootstrap close-out (see CLAUDE.md "Maintenance hygiene") so autonomous passes
 self-validate.
 
@@ -29,6 +31,9 @@ from urllib.parse import quote, unquote
 STATUS_ENUM = {"planning", "in-development", "shipped", "paused", "archived"}
 TIER_ENUM = {"close-ally", "friendly-collaborator", "cordial", "watch"}
 PAGE_DIRS = ("projects", "repos", "concepts", "people", "decisions", "meta")
+# Page types with a frontmatter template in CLAUDE.md: each page needs a closed block with slug and updated.
+FM_DIRS = ("projects", "repos", "concepts", "people", "decisions")
+DATE_RX = re.compile(r"^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$")
 
 def is_wiki_root(d):
     return os.path.isdir(os.path.join(d, "wiki")) and os.path.isfile(os.path.join(d, "index.md"))
@@ -67,10 +72,11 @@ def allowlisted_handles(root):
     if not os.path.isfile(p):
         return set()
     handles = set()
-    for line in read(p).splitlines():
-        m = re.match(r"\s*-\s+(?:U[A-Z0-9]+\s+)?([a-z0-9][a-z0-9-]+)\s+\"", line)
+    for line in read(p).split("## Candidates")[0].splitlines():
+        # Same line format as capture_sessions.ALLOWLIST_LINE: any id, or none, before the handle.
+        m = re.match(r'^\s*[-*]\s+(?:(\S+)\s+)?([a-z][\w.@-]*)\s+"([^"]+)"', line)
         if m:
-            handles.add(m.group(1))
+            handles.add(m.group(2))
     return handles
 
 def history_slug(value):
@@ -118,7 +124,14 @@ def main():
     valid_link = slugs | handles | set(args.owner)
     issues = []
 
-    rel_link = re.compile(r"\]\((\.\./[^)]+\.md)\)")
+    rel_link = re.compile(r"\]\(<?(\.\./[^)>]+\.md)>?\)")
+    stems = {}
+    for d in PAGE_DIRS:
+        dd = os.path.join(root, "wiki", d)
+        for fn in (os.listdir(dd) if os.path.isdir(dd) else []):
+            if fn.endswith(".md") and fn != "allowlist.md":
+                stems.setdefault(fn[:-3], []).append(f"wiki/{d}/{fn}")
+    linked = set()
     wl = re.compile(r"\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]")
 
     for fp in md_files(root):
@@ -127,9 +140,39 @@ def main():
         fm, _ = split_frontmatter(text)
         base = os.path.dirname(fp)
 
-        # 1. relative markdown links resolve
+        # 0. page hygiene: empty files, frontmatter, the people allowlist (hard rule 5)
+        parts = rel.split(os.sep)
+        sub = parts[1] if len(parts) > 2 and parts[0] == "wiki" else ""
+        name = os.path.basename(fp)
+        if not text.strip():
+            issues.append(("empty-page", rel, "no content; delete it or write the page"))
+            continue
+        if sub in FM_DIRS and name != "allowlist.md":
+            if not fm:
+                why = "unclosed --- block" if text.startswith("---") else "no frontmatter block"
+                issues.append(("missing-frontmatter", rel, why))
+            else:
+                # People pages carry name:, not slug:; repo pages carry repo:. Decision files are <date>-<slug>.md.
+                key = "(?:slug|repo)" if sub == "repos" else "slug"
+                slug_m = re.search(rf"^{key}:[ \t]*[\"']?([^\s\"']+)", fm, re.MULTILINE)
+                stem = name[:-3]
+                allowed = {stem, re.sub(r"^\d{4}-\d{2}-\d{2}-", "", stem)} if sub == "decisions" else {stem}
+                if not slug_m:
+                    if sub in ("projects", "repos", "concepts"):
+                        issues.append(("missing-frontmatter", rel, "repo:" if sub == "repos" else "slug:"))
+                elif slug_m.group(1) not in allowed:
+                    issues.append(("slug-mismatch", rel, f"{slug_m.group(0).split(':')[0]}: {slug_m.group(1)} but file is {name}"))
+                up = re.search(r"^updated:[ \t]*[\"']?([^\s\"']*)", fm, re.MULTILINE)
+                if not up:
+                    issues.append(("missing-frontmatter", rel, "updated:"))
+                elif not DATE_RX.match(up.group(1)):
+                    issues.append(("bad-date", rel, f"updated: {up.group(1)}"))
+        if sub == "people" and name != "allowlist.md" and name[:-3] not in handles | set(args.owner):
+            issues.append(("people-not-allowlisted", rel, f"{name[:-3]} is not on wiki/people/allowlist.md"))
+
+        # 1. relative markdown links resolve (percent-encoded and <angle> forms too)
         for m in rel_link.finditer(text):
-            if not os.path.exists(os.path.normpath(os.path.join(base, m.group(1)))):
+            if not os.path.exists(os.path.normpath(os.path.join(base, unquote(m.group(1))))):
                 issues.append(("broken-link", rel, m.group(1)))
 
         # 2. frontmatter `sources:` list entries resolve
@@ -142,6 +185,7 @@ def main():
         scan = re.sub(r"`[^`\n]*`", "", scan)
         for m in wl.finditer(scan):
             slug = m.group(1).strip()
+            linked.add(slug)
             if slug not in valid_link:
                 issues.append(("dangling-wikilink", rel, slug))
 
@@ -200,6 +244,7 @@ def main():
         nscan = re.sub(r"`[^`\n]*`", "", nscan)
         for m in wl.finditer(nscan):
             slug = m.group(1).strip()
+            linked.add(slug)
             if slug not in valid_link:
                 issues.append(("dangling-wikilink", "now.md", slug))
         # relative markdown links resolve (now.md is at root → links are root-relative)
@@ -209,6 +254,11 @@ def main():
                 continue
             if not os.path.exists(os.path.normpath(os.path.join(root, tgt))):
                 issues.append(("broken-link", "now.md", tgt))
+
+    for stem, paths in sorted(stems.items()):
+        if len(paths) > 1 and stem in linked:
+            # A page links [[stem]], which cannot say which of these pages it means.
+            issues.append(("duplicate-slug", paths[0], f"{stem} is also {', '.join(paths[1:])}"))
 
     if args.json:
         print(json.dumps([{"kind": k, "file": f, "detail": d} for k, f, d in issues], indent=2))

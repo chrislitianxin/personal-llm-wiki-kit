@@ -1,0 +1,31 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04  # setup-python has no 3.9 build for newer images; the kit supports 3.9+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Inbox item tests
+        run: python3 scripts/test_inbox_items.py
+      - name: Volatile false-stale regression
+        run: python3 tests/volatile/run.py
+      - name: Bench (fails when a suite scores below bench/baseline.json)
+        run: python3 bench/run.py
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+      - name: Read-log hook tests
+        working-directory: hooks/wiki-readlog
+        run: go test ./...

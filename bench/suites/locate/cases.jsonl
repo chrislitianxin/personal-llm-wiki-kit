@@ -1,0 +1,24 @@
+// Locate cases for scripts/build_locators.py, against the fixture in fixture.py.
+// target: the path (relative to the fictional HOME) or URL the answer is. A case passes when
+// some single word of the query, grepped case-insensitively over wiki/locators.md, returns at
+// most 15 lines and one of them holds the target: the Locate workflow in templates/CLAUDE.md.tmpl.
+// Evidence: docs/upgrades/locators.md (11 of 24 locate requests found; misses by cause) and
+// docs/upgrades/capture.md (17 specs and 6 design docs past the per-folder cap).
+{"id": "l001", "split": "dev", "cat": "plain", "query": "where's the offline sync design doc?", "target": "dev/acme/docs/offline-sync/design.md"}
+{"id": "l002", "split": "dev", "cat": "plain", "query": "find the alerts v2 test strategy", "target": "dev/acme/docs/alerts-v2/test-strategy.md"}
+{"id": "l003", "split": "dev", "cat": "over-cap", "query": "pull up the ETA prediction spec", "target": "dev/acme/docs/route-planner/specs/eta-spec.md"}
+{"id": "l004", "split": "dev", "cat": "deep", "query": "where is the billing cutover plan?", "target": "dev/acme/docs/billing-migration/2026/q4/cutover/plan/cutover-plan.md"}
+{"id": "l005", "split": "dev", "cat": "skipped-dir", "query": "do we have a ranking spec for search?", "target": "dev/acme/docs/search-relevance/reference/ranking-spec.md"}
+{"id": "l006", "split": "dev", "cat": "title-typed", "query": "where's the ledger export TDD?", "target": "dev/acme/docs/ledger-export/drafts/csv-columns.md"}
+{"id": "l007", "split": "dev", "cat": "video", "query": "show me the airplane-mode demo recording", "target": "Movies/demo-recording/2026-12-01 14-03-22.mov"}
+{"id": "l008", "split": "dev", "cat": "video", "query": "the route planner reroute demo video", "target": "Movies/demo-recording/route-planner-reroute.mp4"}
+{"id": "l009", "split": "dev", "cat": "link", "query": "where are the route planner Figma mocks?", "target": "https://www.figma.com/file/AbC123/Route-planner-mocks"}
+{"id": "l010", "split": "dev", "cat": "results", "query": "get the latest alerts v2 test run report", "target": "dev/acme/test-workspace/test-runs/alerts-v2/run-7/REPORT.md"}
+{"id": "l020", "split": "holdout", "cat": "plain", "query": "offline sync benchmark results?", "target": "dev/acme/docs/offline-sync/bench/results.md"}
+{"id": "l021", "split": "holdout", "cat": "over-cap", "query": "traffic feed spec location", "target": "dev/acme/docs/route-planner/specs/traffic-feed-spec.md"}
+{"id": "l022", "split": "holdout", "cat": "deep", "query": "billing rollback runbook", "target": "dev/acme/docs/billing-migration/2026/q4/cutover/plan/rollback/rollback-runbook.md"}
+{"id": "l023", "split": "holdout", "cat": "skipped-dir", "query": "search A/B test results", "target": "dev/acme/docs/search-relevance/evidence/ab-test-results.md"}
+{"id": "l024", "split": "holdout", "cat": "title-typed", "query": "the conflict resolution RFC for offline sync", "target": "dev/acme/docs/offline-sync/proposals/conflict-resolution.md"}
+{"id": "l025", "split": "holdout", "cat": "video", "query": "ledger export download demo", "target": "Movies/demo-recording/2026-12-09 09-12-40.mov"}
+{"id": "l026", "split": "holdout", "cat": "link", "query": "offline sync review page on confluence", "target": "https://acme.atlassian.net/wiki/spaces/ENG/pages/111/Offline+sync+review"}
+{"id": "l027", "split": "holdout", "cat": "title-typed", "query": "ledger S3 layout design", "target": "dev/acme/docs/ledger-export/drafts/s3-layout.md"}

@@ -158,3 +158,7 @@ A delta review found 16 more phrasings that read as stale when the sentence was 
 | Live wiki, 32 pages: stale reports | 176 | 174 |
 | Stale reports removed | | 4 (3 false, 1 conditional) |
 | Stale reports added | | 2, both true (merged today) |
+
+## Follow-up (2026-12-20): recall
+
+`tests/volatile/run.py` checks only that true sentences are not reported stale, so a checker that reports nothing passes it. `bench/suites/volatile` adds sentences that are stale and must be reported. On the first case set main missed 7 of 16 stale dev sentences (13 of 22 in the final set, dev 0.705), all written in words pages use that the vocabulary lacked: landed, shipped, went in, in main, in/out for/up for review, needs a rebase, has a conflict, LGTM, build broken, checks passing, ready to merge. With those words: dev 0.781 → 1.000. On the refreshed holdout main already scores 0.833, so the holdout gain is one case (0.833 → 0.875). The 143 regression sentences still give 0 false stale. Run `python3 bench/run.py volatile`.

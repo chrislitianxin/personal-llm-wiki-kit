@@ -1,0 +1,46 @@
+// Lint cases: file operations applied to base.py's clean wiki.
+// expect: flag = lint.py must exit 1; clean = lint.py must exit 0.
+// ops: [["write", path, text], ["append", path, text], ["replace", path, old, new], ["delete", path]]
+// Evidence: lint.py's own check list (the defects an LLM-maintained wiki repeats), hard rules 1-6
+// in templates/CLAUDE.md.tmpl, and docs/reviews/2026-11-effectiveness-review.md pattern 7
+// ("a few stray empty files had built up").
+// --- defects lint already targets (dev)
+{"id": "d01", "split": "dev", "expect": "flag", "cat": "link", "ops": [["replace", "wiki/projects/offline-sync.md", "[design](../../sources/docs/offline-sync/design.md)", "[design](../../sources/docs/offline-sync/desing.md)"]]}
+{"id": "d02", "split": "dev", "expect": "flag", "cat": "wikilink", "ops": [["append", "wiki/concepts/sync-protocol.md", "See [[conflict-resolution]].\n"]]}
+{"id": "d03", "split": "dev", "expect": "flag", "cat": "enum", "ops": [["replace", "wiki/projects/route-planner.md", "status: in-development", "status: in-progress"]]}
+{"id": "d04", "split": "dev", "expect": "flag", "cat": "index", "ops": [["write", "wiki/projects/alerts-v2.md", "---\nslug: alerts-v2\ntype: project\nstatus: planning\nupdated: 2026-12-01\n---\n# Alerts v2\n"]]}
+{"id": "d05", "split": "dev", "expect": "flag", "cat": "history", "ops": [["replace", "wiki/projects/offline-sync.md", "updated: 2026-12-10", "updated: 2026-12-10\nhistory: offline-sync.history"]]}
+{"id": "d06", "split": "dev", "expect": "flag", "cat": "now", "ops": [["replace", "now.md", "generated: 2026-12-15T06:00\n", ""]]}
+// --- defects the schema forbids that lint may not check (dev)
+{"id": "d10", "split": "dev", "expect": "flag", "cat": "empty-file", "ops": [["write", "wiki/decisions/2026-12-01-untitled.md", ""]]}
+{"id": "d11", "split": "dev", "expect": "flag", "cat": "allowlist", "ops": [["write", "wiki/people/recruiter-bot.md", "---\nslug: recruiter-bot\ntype: person\nsensitivity: high\nupdated: 2026-12-01\n---\n# Recruiter bot\n"]]}
+{"id": "d12", "split": "dev", "expect": "flag", "cat": "frontmatter", "ops": [["write", "wiki/projects/route-planner.md", "# Route planner\n\nNo frontmatter here; see [[offline-sync]].\n"]]}
+{"id": "d13", "split": "dev", "expect": "flag", "cat": "frontmatter", "ops": [["replace", "wiki/concepts/sync-protocol.md", "slug: sync-protocol", "slug: sync-protcol"]]}
+{"id": "d14", "split": "dev", "expect": "flag", "cat": "duplicate-slug", "ops": [["write", "wiki/concepts/offline-sync.md", "---\nslug: offline-sync\ntype: concept\nupdated: 2026-12-01\n---\n# Offline sync (concept)\n"], ["append", "index.md", "- [Offline sync concept](wiki/concepts/offline-sync.md)\n"]]}
+{"id": "d15", "split": "dev", "expect": "flag", "cat": "frontmatter", "ops": [["replace", "wiki/projects/offline-sync.md", "updated: 2026-12-10", "updated: 2026-13-45"]]}
+// --- clean variants that must not be flagged (dev)
+{"id": "c01", "split": "dev", "expect": "clean", "cat": "clean", "ops": []}
+{"id": "c02", "split": "dev", "expect": "clean", "cat": "code-span", "ops": [["append", "wiki/concepts/sync-protocol.md", "Write links as `[[page-slug]]`.\n"]]}
+{"id": "c03", "split": "dev", "expect": "clean", "cat": "alias", "ops": [["append", "wiki/concepts/sync-protocol.md", "Also [[offline-sync|the sync project]] and [[route-planner#Status]].\n"]]}
+{"id": "c04", "split": "dev", "expect": "clean", "cat": "encoded-link", "ops": [["append", "wiki/projects/offline-sync.md", "Notes: [design sync](../../sources/meetings/2026-11-01%20Design%20sync.md).\n"]]}
+{"id": "c05", "split": "dev", "expect": "clean", "cat": "history", "ops": [["replace", "wiki/projects/offline-sync.md", "updated: 2026-12-10", "updated: 2026-12-10\nhistory: offline-sync.history"], ["write", "wiki/projects/offline-sync.history.md", "---\nslug: offline-sync.history\ntype: history\nupdated: 2026-12-10\n---\n# History\n\n- **2026-12-10: phase 1 shipped.** For [[offline-sync]].\n"], ["append", "index.md", "- [Offline sync history](wiki/projects/offline-sync.history.md)\n"]], "note": "the schema lists history files in index.md (CLAUDE.md.tmpl, history section)"}
+// --- holdout: written before any score
+{"id": "h01", "split": "holdout", "expect": "flag", "cat": "wikilink", "ops": [["append", "wiki/projects/route-planner.md", "Related: [[eta-model|the ETA model]].\n"]]}
+{"id": "h02", "split": "holdout", "expect": "flag", "cat": "index", "ops": [["delete", "wiki/concepts/sync-protocol.md"]]}
+{"id": "h03", "split": "holdout", "expect": "flag", "cat": "now", "ops": [["replace", "now.md", "[offline-sync, route-planner]", "[offline-sync, billing-migration]"]]}
+{"id": "h04", "split": "holdout", "expect": "flag", "cat": "empty-file", "ops": [["write", "wiki/concepts/untitled.md", "\n"], ["append", "index.md", "- [Untitled](wiki/concepts/untitled.md)\n"]]}
+{"id": "h05", "split": "holdout", "expect": "flag", "cat": "allowlist", "ops": [["write", "wiki/people/sam-okafor.md", "---\nslug: sam-okafor\ntype: person\nsensitivity: high\nupdated: 2026-12-01\n---\n# Sam Okafor\n"]]}
+{"id": "h06", "split": "holdout", "expect": "flag", "cat": "frontmatter", "ops": [["replace", "wiki/decisions/2026-11-02-queue-choice.md", "updated: 2026-11-02\n---\n", "updated: 2026-11-02\n"]]}
+{"id": "h07", "split": "holdout", "expect": "flag", "cat": "frontmatter", "ops": [["replace", "wiki/concepts/sync-protocol.md", "type: concept", "type: conecpt"]]}
+{"id": "h08", "split": "holdout", "expect": "flag", "cat": "link", "ops": [["replace", "wiki/projects/route-planner.md", "  - ../../sources/docs/route-planner/design.md", "  - ../../sources/docs/route-planner/design-v2.md"]]}
+{"id": "h20", "split": "holdout", "expect": "clean", "cat": "code-span", "ops": [["append", "wiki/meta/slack-channels.md", "```\n[[example-page]]\n```\n"]]}
+{"id": "h21", "split": "holdout", "expect": "clean", "cat": "encoded-link", "ops": [["append", "wiki/projects/route-planner.md", "Notes: [sync](<../../sources/meetings/2026-11-01 Design sync.md>).\n"]]}
+{"id": "h22", "split": "holdout", "expect": "clean", "cat": "allowlist", "ops": [["write", "wiki/people/priya-nair.md", "---\nslug: priya-nair\ntype: person\nsensitivity: high\nupdated: 2026-12-01\n---\n# Priya Nair\n"]]}
+// --- schema shapes the new checks must accept (dev; from the page templates in templates/CLAUDE.md.tmpl)
+{"id": "c06", "split": "dev", "expect": "clean", "cat": "schema", "ops": [["replace", "wiki/decisions/2026-11-02-queue-choice.md", "slug: 2026-11-02-queue-choice", "date: 2026-11-02\nslug: queue-choice"]]}
+{"id": "c07", "split": "dev", "expect": "clean", "cat": "schema", "ops": [["replace", "wiki/people/dana-reyes.md", "slug: dana-reyes\n", "name: Dana Reyes\n"]]}
+{"id": "c08", "split": "dev", "expect": "clean", "cat": "allowlist", "ops": [["replace", "wiki/people/allowlist.md", "- U02 priya-nair \"Priya Nair\" \u2014 engineer\n", "- U02 priya-nair \"Priya Nair\" \u2014 engineer\n- W0ABC123 li-wei \"Li Wei\" \u2014 designer\n"], ["write", "wiki/people/li-wei.md", "---\nslug: li-wei\ntype: person\nsensitivity: high\nrelationship_tier: cordial\nupdated: 2026-12-01\n---\n# Li Wei\n\nDesigner.\n"]]}
+{"id": "d16", "split": "dev", "expect": "flag", "cat": "frontmatter", "ops": [["replace", "wiki/repos/sync-server.md", "repo: sync-server", "repo: sync-service"]]}
+{"id": "c09", "split": "dev", "expect": "clean", "cat": "duplicate-slug", "ops": [["write", "wiki/repos/route-planner.md", "---\nrepo: route-planner\nlanguage: go\npurpose: routing backend\nrelated_projects: []\nworktrees: []\nupdated: 2026-12-01\n---\n# route-planner\n\nBackend.\n"], ["append", "index.md", "- [route-planner repo](wiki/repos/route-planner.md)\n"]]}
+{"id": "d17", "split": "dev", "expect": "flag", "cat": "empty-file", "ops": [["write", "wiki/meta/notes.md", ""], ["append", "index.md", "- [Notes](wiki/meta/notes.md)\n"]]}
+{"id": "d18", "split": "dev", "expect": "flag", "cat": "allowlist", "ops": [["append", "wiki/people/allowlist.md", "- U09 mei-tanaka \"Mei Tanaka\" \u2014 candidate, not yet approved\n"], ["write", "wiki/people/mei-tanaka.md", "---\nslug: mei-tanaka\ntype: person\nsensitivity: high\nrelationship_tier: cordial\nupdated: 2026-12-01\n---\n# Mei Tanaka\n"]]}

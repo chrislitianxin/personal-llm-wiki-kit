@@ -1,0 +1,66 @@
+// Volatile-claim cases for scripts/check_volatile.py (extract + verdict).
+// text: one wiki sentence. live: the PR state at check time, as a Python expression over
+// live(state, draft, rd, mg, ci) keyed by "repo#n" or "*" (same helpers as tests/volatile/run.py).
+// stale: the PRs the checker must report stale. [] means the sentence is still true.
+// Repos come from tests/volatile/config.json (api -> api-service, web -> web).
+// Evidence: docs/reviews/2026-11-effectiveness-review.md pattern 3 (6 of 12 stale facts were
+// PR or CI state) and docs/upgrades/volatile.md. tests/volatile/sentences-*.txt join dev as
+// stale: [] cases (no false stale).
+// --- stale, written as the extractor already knows it (dev)
+{"id": "v001", "split": "dev", "text": "api#12 is merged.", "live": "{'*': live()}", "stale": ["api-service#12"]}
+{"id": "v002", "split": "dev", "text": "web#7000 is still a draft.", "live": "{'*': live()}", "stale": ["web#7000"]}
+{"id": "v003", "split": "dev", "text": "api#12 CI is red.", "live": "{'*': live(ci='SUCCESS')}", "stale": ["api-service#12"]}
+{"id": "v004", "split": "dev", "text": "api#12 is open and awaiting review.", "live": "{'*': live(state='MERGED')}", "stale": ["api-service#12"]}
+{"id": "v005", "split": "dev", "text": "Both api#12 and web#7000 are merged.", "live": "{'api-service#12': live(), 'web#7000': live(state='MERGED')}", "stale": ["api-service#12"]}
+{"id": "v006", "split": "dev", "text": "api#12 is green.", "live": "{'*': live(ci='FAILURE')}", "stale": ["api-service#12"]}
+// --- stale, written in words wiki pages use that the vocabulary may lack (dev)
+{"id": "v010", "split": "dev", "text": "api#12 landed on 2026-11-20.", "live": "{'*': live()}", "stale": ["api-service#12"]}
+{"id": "v011", "split": "dev", "text": "api#12 shipped last week.", "live": "{'*': live()}", "stale": ["api-service#12"]}
+{"id": "v012", "split": "dev", "text": "web#7000 is in review.", "live": "{'*': live(state='MERGED')}", "stale": ["web#7000"]}
+{"id": "v013", "split": "dev", "text": "api#12 has merge conflicts.", "live": "{'*': live(mg='MERGEABLE')}", "stale": ["api-service#12"]}
+{"id": "v014", "split": "dev", "text": "api#12 needs a rebase.", "live": "{'*': live(mg='MERGEABLE')}", "stale": ["api-service#12"]}
+{"id": "v015", "split": "dev", "text": "web#7000 is blocked on failing tests.", "live": "{'*': live(ci='SUCCESS')}", "stale": ["web#7000"]}
+{"id": "v016", "split": "dev", "text": "api#12 got an LGTM from both reviewers.", "live": "{'*': live(rd='CHANGES_REQUESTED')}", "stale": ["api-service#12"]}
+{"id": "v017", "split": "dev", "text": "api#12 is out for review.", "live": "{'*': live(state='MERGED')}", "stale": ["api-service#12"]}
+{"id": "v018", "split": "dev", "text": "The api#12 build is broken.", "live": "{'*': live(ci='SUCCESS')}", "stale": ["api-service#12"]}
+{"id": "v019", "split": "dev", "text": "api#12 (open, CI red) blocks the rollout.", "live": "{'*': live(state='MERGED')}", "stale": ["api-service#12"]}
+// --- true, in the same new words (dev)
+{"id": "v030", "split": "dev", "text": "api#12 landed.", "live": "{'*': live(state='MERGED')}", "stale": []}
+{"id": "v031", "split": "dev", "text": "api#12 hasn't shipped yet.", "live": "{'*': live()}", "stale": []}
+{"id": "v032", "split": "dev", "text": "web#7000 is blocked on failing tests.", "live": "{'*': live(ci='FAILURE')}", "stale": []}
+{"id": "v033", "split": "dev", "text": "api#12 has merge conflicts.", "live": "{'*': live(mg='CONFLICTING')}", "stale": []}
+{"id": "v034", "split": "dev", "text": "api#12 will land after web#7000.", "live": "{'*': live()}", "stale": []}
+{"id": "v035", "split": "dev", "text": "web#7000 is in review.", "live": "{'*': live()}", "stale": []}
+{"id": "v036", "split": "dev", "text": "The api#12 build is broken.", "live": "{'*': live(ci='FAILURE')}", "stale": []}
+{"id": "v037", "split": "dev", "text": "api#12 shipped the retry fix; web#7000 is next.", "live": "{'api-service#12': live(state='MERGED'), 'web#7000': live()}", "stale": []}
+// --- holdout: written before any score; do not tune against these
+{"id": "h001", "split": "dev", "note": "moved from holdout 2026-12-20 after a reveal", "text": "api#12 went in on Tuesday.", "live": "{'*': live()}", "stale": ["api-service#12"]}
+{"id": "h002", "split": "holdout", "text": "web#7000 merged into main yesterday.", "live": "{'*': live()}", "stale": ["web#7000"]}
+{"id": "h003", "split": "dev", "note": "moved from holdout 2026-12-20 after a reveal", "text": "web#7000 is up for review.", "live": "{'*': live(state='MERGED')}", "stale": ["web#7000"]}
+{"id": "h004", "split": "holdout", "text": "api#12 still has failing checks.", "live": "{'*': live(ci='SUCCESS')}", "stale": ["api-service#12"]}
+{"id": "h005", "split": "dev", "note": "moved from holdout 2026-12-20 after a reveal", "text": "api#12 has a conflict with main.", "live": "{'*': live(mg='MERGEABLE')}", "stale": ["api-service#12"]}
+{"id": "h006", "split": "dev", "note": "moved from holdout 2026-12-20 after a reveal", "text": "api#12 is in main now.", "live": "{'*': live()}", "stale": ["api-service#12"]}
+{"id": "h007", "split": "dev", "note": "moved from holdout 2026-12-20 after a reveal", "text": "web#7000 checks are passing.", "live": "{'*': live(ci='FAILURE')}", "stale": ["web#7000"]}
+{"id": "h008", "split": "holdout", "text": "api#12 was merged.", "live": "{'*': live()}", "stale": ["api-service#12"]}
+{"id": "h009", "split": "holdout", "text": "web#7000 is a draft PR.", "live": "{'*': live()}", "stale": ["web#7000"]}
+{"id": "h010", "split": "dev", "note": "moved from holdout 2026-12-20 after a reveal", "text": "api#12 is ready to merge, pending one approval.", "live": "{'*': live(state='MERGED')}", "stale": ["api-service#12"]}
+{"id": "h011", "split": "holdout", "text": "api#12 shipped on 11-18 and web#7000 landed a day later.", "live": "{'api-service#12': live(state='MERGED'), 'web#7000': live()}", "stale": ["web#7000"]}
+{"id": "h020", "split": "holdout", "text": "api#12 landed on 2026-11-20.", "live": "{'*': live(state='MERGED')}", "stale": []}
+{"id": "h021", "split": "holdout", "text": "web#7000 is still in review.", "live": "{'*': live()}", "stale": []}
+{"id": "h022", "split": "holdout", "text": "api#12 build is broken again.", "live": "{'*': live(ci='FAILURE')}", "stale": []}
+{"id": "h023", "split": "holdout", "text": "api#12 has not landed yet.", "live": "{'*': live()}", "stale": []}
+{"id": "h024", "split": "holdout", "text": "api#12 needs a rebase before it can merge.", "live": "{'*': live(mg='CONFLICTING')}", "stale": []}
+{"id": "h025", "split": "holdout", "text": "Once api#12 lands, web#7000 can ship.", "live": "{'*': live()}", "stale": []}
+{"id": "h026", "split": "holdout", "text": "api#12 shipped; the rebase conflicts are gone.", "live": "{'*': live(state='MERGED')}", "stale": []}
+// --- holdout refresh 2026-12-20 (written blind after 6 revealed cases moved to dev)
+{"id": "h030", "split": "holdout", "text": "api#12 got merged this morning.", "live": "{'*': live()}", "stale": ["api-service#12"]}
+{"id": "h031", "split": "holdout", "text": "web#7000 is still open with red CI.", "live": "{'*': live(state='MERGED')}", "stale": ["web#7000"]}
+{"id": "h032", "split": "holdout", "text": "api#12 is approved and waiting on CI.", "live": "{'*': live(rd='CHANGES_REQUESTED')}", "stale": ["api-service#12"]}
+{"id": "h033", "split": "holdout", "text": "web#7000 lint is failing.", "live": "{'*': live(ci='SUCCESS')}", "stale": ["web#7000"]}
+{"id": "h034", "split": "holdout", "text": "api#12 is merge-conflicted after the refactor.", "live": "{'*': live(mg='MERGEABLE')}", "stale": ["api-service#12"]}
+{"id": "h035", "split": "holdout", "text": "web#7000 is pending review from the platform team.", "live": "{'*': live(state='MERGED')}", "stale": ["web#7000"]}
+{"id": "h036", "split": "holdout", "text": "api#12 tests are green again.", "live": "{'*': live(ci='FAILURE')}", "stale": ["api-service#12"]}
+{"id": "h040", "split": "holdout", "text": "api#12 got merged this morning.", "live": "{'*': live(state='MERGED')}", "stale": []}
+{"id": "h041", "split": "holdout", "text": "web#7000 lint is failing; a fix is in progress.", "live": "{'*': live(ci='FAILURE')}", "stale": []}
+{"id": "h042", "split": "holdout", "text": "api#12 should go in after the freeze.", "live": "{'*': live()}", "stale": []}
+{"id": "h043", "split": "holdout", "text": "web#7000 has no conflicts now.", "live": "{'*': live(mg='MERGEABLE')}", "stale": []}

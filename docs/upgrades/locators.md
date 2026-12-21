@@ -72,3 +72,14 @@ Kit changes: the script, the Locate workflow in `templates/CLAUDE.md.tmpl`, a St
 - Indexing the skills folder would close one more miss for about 50 lines.
 - A single transcript that takes longer than the 40 s cap to grep never finishes. None does today (the largest, about 90 MB, parses in under 10 s).
 - An artifact list cached from one org does not show artifacts in a second org; the transcript scan covers those only if they were published or opened on this machine.
+
+## Follow-up (2026-12-20): bench suite
+
+`bench/suites/locate` builds a fictional home folder with the miss shapes above and in `capture.md` (specs past the per-folder cap, typed docs under skipped folder names, docs typed only by their title, generic recording names) and scores the Locate workflow: one query word grepped over the page. On main: dev 7/10, holdout 3/8. Changes:
+
+- The per-folder cap ranks specs, TDDs, PRDs and designs before plans and reviews, so 30 newer RFC plans no longer push a spec off the page. Page size is unchanged: the cap is the same.
+- `reference/` and `evidence/` folders are walked; their docs rank after the rest of the folder.
+- A doc whose file name says nothing is typed by its title ("Ledger export TDD: CSV columns").
+- Bug: `classify()` matched type words against the absolute path, so every doc under a home or docs root containing "bench", "results" or "test-runs" was typed as a benchmark or test result. It now reads the path below the docs root or home.
+
+After: dev 10/10, holdout 7/8. Run `python3 bench/run.py locate`.

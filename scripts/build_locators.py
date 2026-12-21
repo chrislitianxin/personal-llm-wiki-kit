@@ -48,7 +48,9 @@ DOC_EXT = {".md", ".html", ".pdf", ".docx"}
 VIDEO_EXT = {".mp4", ".mov", ".webm"}
 SKIP_DIRS = {"node_modules", ".git", "runs", "corpus", "pairs", "raw", "data", "fixtures", "out", "src", "tools",
              "scripts", "replays", "dist", "build", "__pycache__", ".venv", "venv", "assets", "images", "img",
-             "screenshots", "shots", "frames", "clips", "logs", "cache", "evidence", "reference"}
+             "screenshots", "shots", "frames", "clips", "logs", "cache"}
+# Walked, but their docs rank after the rest of the folder: typed docs live here too ("reference/ranking-spec.md").
+SOFT_SKIP_DIRS = {"evidence", "reference"}
 SKIP_DIR_RX = re.compile(r"(run|stream|eval)-?\d+$|ablation-")
 # Word-bounded so "inspect", "explanation", "preview" do not match.
 W = lambda rx: r"(?<![a-z])(" + rx + r")(?![a-z])"
@@ -183,8 +185,15 @@ def title_of(path):
 def has(rx, s):
     return re.search(W(rx), s) is not None
 
+def rel_to_roots(path):
+    """path below the docs root, else below home: folder names above them say nothing about the file."""
+    for root in (DOCS, HOME):
+        if root and path.startswith(root.rstrip(os.sep) + os.sep):
+            return path[len(root.rstrip(os.sep)) + 1:]
+    return path
+
 def classify(path, default="doc"):
-    p = path.lower()
+    p = rel_to_roots(path).lower()
     name = os.path.basename(p)
     ext = os.path.splitext(p)[1]
     if ext in VIDEO_EXT: return "video"
@@ -201,6 +210,14 @@ def classify(path, default="doc"):
     if has(r"handoff|hand-off|brief", name): return "handoff"
     if has(r"demo|script", name) and ext == ".md": return "demo-script"
     return default
+
+def doc_kind(path):
+    """classify() on the file name, then on the doc's own title when the name says nothing."""
+    kind = classify(path)
+    if kind == "doc" and os.path.splitext(path)[1].lower() in (".md", ".html"):
+        t = re.sub(r"[^\w -]+", " ", title_of(path))
+        kind = classify(os.path.join(os.path.dirname(path), t + os.path.splitext(path)[1]))
+    return kind
 
 def write_atomic(path, text):
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".locators-", suffix=".tmp")
@@ -307,14 +324,19 @@ def walk_docs(mapper):
                 if depth >= 1:
                     sub = os.path.relpath(cur, base).split(os.sep)[0]
                     subcount[sub] = subcount.get(sub, 0) + 1
-                if depth == 0 or TYPED.search(fn):
+                if depth == 0 or TYPED.search(fn) or (ext in (".md", ".html") and TYPED.search(title_of(fp))):
                     docs.append(fp)
         def rank(fp):
-            typed = classify(fp) != "doc" or has("readme", os.path.basename(fp).lower())
-            return (0 if typed else 1, -mtime(fp), fp)
+            # reference/ and evidence/ last; then specs, TDDs and designs first, so a pile of newer plans
+            # or reviews cannot push them past the cap.
+            kind = doc_kind(fp)
+            typed = kind != "doc" or has("readme", os.path.basename(fp).lower())
+            soft = bool(set(os.path.relpath(fp, base).lower().split(os.sep)[:-1]) & SOFT_SKIP_DIRS)
+            prio = TYPE_ORDER.index(kind) if kind in TYPE_ORDER else len(TYPE_ORDER)
+            return (soft, 0 if typed else 1, prio, -mtime(fp), fp)
         docs.sort(key=rank)
         for fp in docs[:DOCS_CAP]:
-            out.append(E(classify(fp), title_of(fp), tilde(fp), born(fp), mapper.docs_folder(folder, fp), "docs"))
+            out.append(E(doc_kind(fp), title_of(fp), tilde(fp), born(fp), mapper.docs_folder(folder, fp), "docs"))
         if len(docs) > DOCS_CAP:
             out.append(E("folder", f"{len(docs) - DOCS_CAP} more docs in docs/{folder}", tilde(base) + "/",
                          born(base), proj, "docs", {"more": True}))
