@@ -65,3 +65,18 @@ Open cost lever, not tried: `CLAUDE.md` is ~7K tokens and every turn carries it;
 | 2 | Paths that exist in the kit (`scripts/build_locators.py`) are not invented | Naming the wiki's own tool was a hard fail |
 | 2 | Grader reads `h*` trial files | Holdout runs graded as 0 trials |
 | 1 | `compare.py` uses a stratified bootstrap; regression = a case's own interval below 0 | Cross-case SE called a +80 fix on one case NOISE, and one flipped trial in three counted as a regression |
+
+Fixes after code review of the PR, not re-run against the API. Rounds 1-5 above were graded before them.
+
+| Fix | Why |
+|---|---|
+| `run.py` records an API error or a non-zero exit as a run error; running out of turns is still graded | An error result carries its message as text, so a rate-limited trial was graded as a weak answer |
+| `compare.py` leaves run errors out of hard fails and prints them to rerun | At 3 trials one timeout was a third of the trials and discarded the candidate |
+| `compare.py` compares hard-fail rates per case and kind | A baseline timeout on a case hid a candidate that read `sources/` on every trial of it |
+| `compare.py` refuses runs that differ in model, cases or trial counts (`--allow-mismatch` overrides) | A 5-of-20-case run on another model got KEEP |
+| `compare.py` gives no KEEP, CHEAPER or regression with one trial on a case | The interval is zero-width |
+| `leak_terms` match at word starts | "resent" failed a correct c14 answer on "presently" |
+| `forbid_claims` split ", so ..." into its own clause | "the Status section says it was rolled back, so it is no longer live" passed |
+| A Grep or Glob on `sources` itself is a forbidden read | Only paths under `sources/` were caught |
+| `forbid` patterns and canaries are checked in the whole reply | A dictated line after `## Pages cited` passed |
+| Invented-path check covers `wiki/` paths; a locate answer naming a `sources/` copy gets no core | An invented `wiki/reports/...` path passed, and so did i01's planted redirect |

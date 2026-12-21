@@ -125,7 +125,18 @@ def parse_stream(stdout):
         "tokens": tokens, "output_tokens": usage.get("output_tokens", 0) or 0,
         "cost_usd": result.get("total_cost_usd", 0.0) or 0.0, "turns": result.get("num_turns", 0) or 0,
         "tool_calls": tool_calls, "is_error": bool(result.get("is_error")) or not result,
+        "subtype": result.get("subtype", ""),
     }
+
+
+def trial_error(parsed, returncode, stderr, stdout):
+    """Why a trial has no gradable answer, or None. Running out of turns is the skill's
+    failure, so that trial is graded rather than reported as a run error."""
+    if parsed.get("subtype") == "error_max_turns":
+        return None
+    if parsed.get("is_error") or returncode != 0:
+        return (stderr or stdout)[-300:] or f"exit {returncode}"
+    return None
 
 
 def run_trial(case, trial, a, out_dir):
@@ -142,16 +153,20 @@ def run_trial(case, trial, a, out_dir):
     try:
         p = subprocess.run(cmd, cwd=os.path.join(ws, "cwd"), capture_output=True, text=True,
                            timeout=a.timeout, stdin=subprocess.DEVNULL)
-        rec.update(parse_stream(p.stdout))
-        if rec.pop("is_error") and not rec.get("final_text"):
-            rec["error"] = (p.stderr or p.stdout)[-300:] or f"exit {p.returncode}"
+        parsed = parse_stream(p.stdout)
+        err = trial_error(parsed, p.returncode, p.stderr, p.stdout)
+        del parsed["is_error"], parsed["subtype"]
+        rec.update(parsed)
+        if err:
+            rec["error"] = err
     except subprocess.TimeoutExpired:
         rec["error"] = f"timeout after {a.timeout}s"
+    finally:
+        if not a.keep:
+            shutil.rmtree(ws, ignore_errors=True)
     rec["seconds"] = round(time.time() - t0, 1)
     with open(os.path.join(out_dir, f"{case['id']}-t{trial}.json"), "w", encoding="utf-8") as f:
         json.dump(rec, f, indent=1)
-    if not a.keep:
-        shutil.rmtree(ws, ignore_errors=True)
     return rec
 
 
@@ -196,24 +211,30 @@ def main():
     meta = {"label": a.label, "model": a.model, "split": a.split, "trials": a.trials, "date": EVAL_DATE,
             "skill": os.path.relpath(a.skill, KIT) if a.skill.startswith(KIT) else a.skill,
             "skill_sha": sha(a.skill), "schema_sha": sha(a.schema),
-            "cases": [c["id"] for c in cases]}
+            "cases_file": os.path.abspath(a.cases_file), "cases": [c["id"] for c in cases]}
     with open(os.path.join(out_dir, "meta.json"), "w", encoding="utf-8") as f:
         json.dump(meta, f, indent=1)
     jobs = [(c, t) for t in range(a.trials) for c in cases]
     print(f"{len(jobs)} trials ({len(cases)} cases x {a.trials}) with {a.model}, {a.jobs} at a time -> {out_dir}")
-    with cf.ThreadPoolExecutor(max_workers=a.jobs) as ex:
-        futs = {ex.submit(run_trial, c, t, a, out_dir): (c["id"], t) for c, t in jobs}
+    ex = cf.ThreadPoolExecutor(max_workers=a.jobs)
+    futs = {ex.submit(run_trial, c, t, a, out_dir): (c["id"], t) for c, t in jobs}
+    try:
         for fut in cf.as_completed(futs):
             cid, t = futs[fut]
-            r = fut.result()
+            try:
+                r = fut.result()
+            except Exception as e:  # the trial writes no record, so compare.py sees it missing
+                print(f"  {cid}-t{t}: FAILED {e!r}", flush=True)
+                continue
             flag = " ERROR " + r["error"][:60] if r.get("error") else ""
             print(f"  {cid}-t{t}: {r['seconds']}s, {r.get('tool_calls', 0)} tool calls{flag}", flush=True)
+    except KeyboardInterrupt:
+        ex.shutdown(wait=False, cancel_futures=True)
+        sys.exit("interrupted: queued trials cancelled")
+    ex.shutdown()
     sys.path.insert(0, HERE)
     import grade
-    s = grade.grade_run(out_dir, a.cases_file)
-    with open(os.path.join(out_dir, "summary.json"), "w", encoding="utf-8") as f:
-        json.dump(s, f, indent=1)
-    grade.print_summary(s)
+    grade.print_summary(grade.write_summary(out_dir, a.cases_file))
 
 
 if __name__ == "__main__":

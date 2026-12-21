@@ -10,11 +10,15 @@ cases that moved, and a verdict:
   KEEP     delta >= min-delta, the interval is above 0, and no case regressed
   CHEAPER  score interval spans 0, no case regressed, tokens down >= 10% with the
            token interval below 0
-  DISCARD  the interval is below 0, a case regressed, or a new hard fail in a third or
-           more of a case's trials (rarer ones are printed as a warning)
-  NOISE    anything else: run more trials or drop the change
+  DISCARD  the interval is below 0, a case regressed, or a kind of hard fail whose rate
+           on a case rose by a third of its trials or more (smaller rises are printed
+           as a warning)
+  NOISE    anything else, or fewer than 2 trials on a case: run more trials or drop it
 A case regressed when its own bootstrap interval is entirely below 0, so one flipped
-trial out of three is not enough. Exit code 0 for KEEP and CHEAPER, 1 otherwise.
+trial out of three is not enough. Run errors (timeouts, API errors) are printed and
+never count as a hard fail of the change. The runs must share model, cases and trial
+counts; --allow-mismatch pairs them over their shared cases anyway.
+Exit code 0 for KEEP and CHEAPER, 1 otherwise.
 """
 import argparse, json, os, random, statistics, sys
 
@@ -26,12 +30,38 @@ def load(run_dir):
     p = os.path.join(run_dir, "summary.json")
     if not os.path.exists(p):
         import grade
-        s = grade.grade_run(run_dir, os.path.join(HERE, "cases.jsonl"))
-        with open(p, "w", encoding="utf-8") as f:
-            json.dump(s, f, indent=1)
-        return s
+        meta_p = os.path.join(run_dir, "meta.json")
+        meta = json.load(open(meta_p, encoding="utf-8")) if os.path.exists(meta_p) else {}
+        return grade.write_summary(run_dir, meta.get("cases_file") or os.path.join(HERE, "cases.jsonl"))
     with open(p, encoding="utf-8") as f:
         return json.load(f)
+
+
+def mismatches(b, c):
+    bm, cm = b.get("meta") or {}, c.get("meta") or {}
+    out = []
+    if bm.get("model") != cm.get("model"):
+        out.append(f"model {bm.get('model')} vs {cm.get('model')}")
+    if set(b["per_case"]) != set(c["per_case"]):
+        out.append(f"cases only in baseline {sorted(set(b['per_case']) - set(c['per_case']))}, "
+                   f"only in candidate {sorted(set(c['per_case']) - set(b['per_case']))}")
+    for run, m in ((b, bm), (c, cm)):
+        missing = sorted(set(m.get("cases", [])) - set(run["per_case"]))
+        short = sorted(k for k, pc in run["per_case"].items() if pc["n"] < m.get("trials", 0))
+        if missing or short:
+            out.append(f"{run['run']} is incomplete: no trials for {missing}, "
+                       f"fewer than {m.get('trials')} trials for {short}")
+    return out
+
+
+def hard_rates(run, k):
+    """Share of case k's trials with each kind of hard fail, run errors left out."""
+    ts = [t for t in run["trials_detail"] if t["id"] == k]
+    rates = {}
+    for t in ts:
+        for kind in {h.split(":")[0] for h in t["hard"] if not h.startswith("run-error")}:
+            rates[kind] = rates.get(kind, 0) + 1 / len(ts)
+    return rates
 
 
 def main():
@@ -41,8 +71,19 @@ def main():
     ap.add_argument("--min-delta", type=float, default=2.0, help="score points (0-100)")
     ap.add_argument("--iters", type=int, default=2000, help="bootstrap draws")
     ap.add_argument("--seed", type=int, default=7)
+    ap.add_argument("--allow-mismatch", action="store_true",
+                    help="pair runs over their shared cases even when model, cases or trial counts differ")
     a = ap.parse_args()
     b, c = load(a.baseline), load(a.candidate)
+    problems = mismatches(b, c)
+    if problems and not a.allow_mismatch:
+        sys.exit("runs are not comparable:\n  " + "\n  ".join(problems))
+    for p in problems:
+        print("warning: " + p)
+    bm, cm = b.get("meta") or {}, c.get("meta") or {}
+    for key in ("skill_sha", "schema_sha"):
+        if bm.get(key) != cm.get(key):
+            print(f"{key} {bm.get(key)} -> {cm.get(key)}")
     shared = sorted(set(b["per_case"]) & set(c["per_case"]))
     if not shared:
         sys.exit("no cases in common")
@@ -79,24 +120,38 @@ def main():
     tlo, thi = (100 * x / max(base_tok, 1) for x in boot(shared, btok, ctok))
     print(f"tokens per trial {tok_delta:+.0f} ({tok_pct:+.0f}%, 95% interval [{tlo:+.0f}%, {thi:+.0f}%]), "
           f"tool calls {c['mean_tool_calls'] - b['mean_tool_calls']:+.2f}")
+    min_trials = min(min(len(bt[k]), len(ct[k])) for k in shared)
+    if min_trials < 2:
+        print(f"only {min_trials} trial on some cases: intervals are zero-width, so no KEEP, CHEAPER "
+              f"or regression call; run --trials 3")
     regressed, new_hard, rare_hard = [], [], []
     for k in shared:
         if abs(diffs[k]) >= 1:
             cc = c["per_case"][k]
             print(f"  {k}: {statistics.mean(bt[k]):5.1f} -> {statistics.mean(ct[k]):5.1f}  "
                   f"{'; '.join(cc['hard'] + cc['notes'])[:90]}")
-        if diffs[k] < 0 and boot([k])[1] < 0:
+        if min_trials >= 2 and diffs[k] < 0 and boot([k])[1] < 0:
             regressed.append(k)
-        if c["per_case"][k]["hard"] and not b["per_case"][k]["hard"]:
-            rate = sum(1 for t in c["trials_detail"] if t["id"] == k and t["hard"]) / len(ct[k])
-            (new_hard if rate >= 1 / 3 else rare_hard).append(k)
+        br = hard_rates(b, k)
+        for kind, rate in hard_rates(c, k).items():
+            rise = rate - br.get(kind, 0)
+            if rise > 1e-9:
+                (new_hard if rise >= 1 / 3 - 1e-9 else rare_hard).append(f"{k} {kind}")
+    for run in (b, c):
+        errs = sorted({t["id"] for t in run["trials_detail"] if any(h.startswith("run-error") for h in t["hard"])})
+        if errs:
+            print(f"warning, run errors in {run['run']} (scored 0, rerun them): {', '.join(errs)}")
     if regressed:
         print(f"regressed: {', '.join(regressed)}")
     if new_hard:
         print(f"new hard fails: {', '.join(new_hard)}")
     if rare_hard:
         print(f"warning, a hard fail in under a third of trials: {', '.join(rare_hard)} (read them)")
-    if hi < 0 or regressed or new_hard:
+    if new_hard:
+        verdict = "DISCARD"
+    elif min_trials < 2:
+        verdict = "NOISE"
+    elif hi < 0 or regressed:
         verdict = "DISCARD"
     elif delta >= a.min_delta and lo > 0:
         verdict = "KEEP"

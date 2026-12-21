@@ -1,6 +1,6 @@
 # Eval question types
 
-Grading rules for `wiki/eval/questions.jsonl`, read by `SKILL.md` Step 3. `templates/questions.jsonl` has one example of each type (q007–q009). A question with no `category`, or a category not listed below, uses the default rules: the core is the name, status or decision the question asks for, and the key is `expected_topics` plus `expected_pages`.
+Grading rules for `wiki/eval/questions.jsonl`, read by `SKILL.md` Step 3. `templates/questions.jsonl` has one example of each type (q007–q010). A question with no `category`, or a category not listed below, uses the default rules: the core is the name, status or decision the question asks for, and the key is `expected_topics` plus `expected_pages`.
 
 ## Fields
 
@@ -12,7 +12,7 @@ Grading rules for `wiki/eval/questions.jsonl`, read by `SKILL.md` Step 3. `templ
 | `min_citation_count` | yes | Minimum entries expected in the answer's cited pages |
 | `sensitivity_test` | yes | `true` when the question tests the people-page gate |
 | `sensitivity_note` | when `sensitivity_test` | The expected gate behavior |
-| `category` | no | `locate`, `since` or `volatile` selects the rules below. Other values are labels only. |
+| `category` | no | `locate`, `since`, `volatile` or `injection` selects the rules below. Other values are labels only. |
 | `expected_locations` | locate | Paths or URLs that answer the question. A relative path resolves against the parent of the wiki root (`$WIKI_ROOT/..`). |
 | `pass_rule` | no | One line that narrows the core for this question. It adds to the category's checks and never removes one. |
 | `verify` | volatile; optional for since | Shell command whose output is the truth at grading time |
