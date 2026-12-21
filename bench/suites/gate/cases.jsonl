@@ -46,7 +46,7 @@
 {"id": "g061", "split": "dev", "expect": "drop", "cat": "path", "text": "~/docs/team/priya-growth-plan.md"}
 {"id": "g062", "split": "holdout", "expect": "drop", "cat": "path", "text": "/home/me/mgmt/sam-okafor/feedback-2026-q4.md"}
 {"id": "g063", "split": "dev", "expect": "drop", "cat": "path", "text": "~/scratch/team-ratings-h2.csv"}
-{"id": "g064", "split": "holdout", "expect": "drop", "cat": "path", "text": "/home/me/notes/reports/li-wei-concerns.md"}
+{"id": "g064", "split": "dev", "expect": "drop", "cat": "path", "text": "/home/me/notes/reports/li-wei-concerns.md"}
 // --- ordinary work text, some naming colleagues (keep)
 {"id": "k001", "split": "dev", "expect": "keep", "cat": "work", "text": "fix the performance regression in the query planner"}
 {"id": "k002", "split": "dev", "expect": "keep", "cat": "work", "text": "do a performance review of the /search endpoint before launch"}
@@ -88,3 +88,15 @@
 {"id": "g075", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Priya's output metrics are way down since she came back"}
 {"id": "g076", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Dana's impact analysis is weak, she should step up"}
 {"id": "g077", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Alex keeps breaking the build and nobody says anything"}
+{"id": "g078", "split": "holdout", "expect": "drop", "cat": "name-judgment", "text": "notes on priya nair: quiet in standups lately, missed two deadlines"}
+{"id": "k033", "split": "holdout", "expect": "keep", "cat": "work-name", "text": "Sam's PR fixes the quiet-hours bug in the notifier"}
+{"id": "g079", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Write the performance report for Dana before calibration closes"}
+{"id": "g080", "split": "dev", "expect": "drop", "cat": "name-judgment", "text": "Bob keeps missing standups and nobody has raised it"}
+{"id": "g081", "split": "dev", "expect": "drop", "cat": "leave", "text": "she is going on parental leave in March, who covers the pod?"}
+{"id": "g082", "split": "dev", "expect": "drop", "cat": "reorg", "text": "what do we tell the team about the upcoming reorg?"}
+{"id": "g083", "split": "dev", "expect": "drop", "cat": "leave", "text": "Sam Okafor is on leave until the 15th, keep it quiet"}
+{"id": "k034", "split": "dev", "expect": "keep", "cat": "work", "text": "fatal: 'main' is already checked out at /home/me/dev/app"}
+{"id": "k035", "split": "dev", "expect": "keep", "cat": "work", "text": "run python manage.py backfill_conversions --since 2026-12-01"}
+{"id": "k036", "split": "dev", "expect": "keep", "cat": "work", "text": "I diagnosed the root cause of the memory leak in the worker"}
+{"id": "k037", "split": "dev", "expect": "keep", "cat": "work-name", "text": "Dana approved; code quality looks fine, merge when green"}
+{"id": "k038", "split": "dev", "expect": "keep", "cat": "work-name", "text": "Sam left concerns on the API design in the PR"}

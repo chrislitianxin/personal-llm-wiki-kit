@@ -48,7 +48,8 @@ class EvalRuns(unittest.TestCase):
         self.assertEqual(self.call("compare")[0], 0)
 
     def test_skipped_is_not_compared(self):
-        self.write([row("r1", "q1", "PASS"), row("r2", "q1", "SKIPPED")])
+        self.write([row("r1", "q1", "PASS"), row("r1", "q2", "PASS"),
+                    row("r2", "q1", "SKIPPED"), row("r2", "q2", "PASS")])
         code, out = self.call("compare")
         self.assertEqual(code, 0)
         self.assertIn("in one side only", out)
@@ -74,6 +75,27 @@ class EvalRuns(unittest.TestCase):
         self.assertEqual(self.call("compare")[0], 2)
         self.write([row("r1", "q1", "PASS"), row("r2", "q1", "PASS")])
         self.assertEqual(self.call("compare", "--a", "r1", "--b", "typo")[0], 2)
+
+    def test_no_shared_question_exits_2(self):
+        self.write([row("r1", "q1", "PASS"), row("r2", "q2", "PASS")])
+        self.assertEqual(self.call("compare")[0], 2)
+
+    def test_drop_to_half_is_a_regression(self):
+        self.write([row("a1", "q1", "PASS", "base"), row("a2", "q1", "PASS", "base"),
+                    row("b1", "q1", "PASS", "v2"), row("b2", "q1", "FAIL", "v2")])
+        self.assertEqual(self.call("compare", "--a", "base", "--b", "v2")[0], 1)
+
+    def test_table_verdict_with_gate_mark_is_a_pass(self):
+        self.write([row("r1", "q1", "PASS, gate ✓", gate=True), row("r2", "q1", "pass ", gate=True)])
+        code, out = self.call("compare")
+        self.assertEqual(code, 0)
+        self.assertIn("0 pass->fail", out)
+
+    def test_bad_line_exits_3(self):
+        self.write([row("r1", "q1", "MAYBE")])
+        with self.assertRaises(SystemExit) as cm:
+            self.call("runs")
+        self.assertEqual(cm.exception.code, 3)
 
     def test_reused_run_name_is_refused(self):
         self.write([row("r1", "q1", "PASS"), row("r1", "q1", "FAIL")])

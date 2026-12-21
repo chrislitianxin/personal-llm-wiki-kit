@@ -20,7 +20,8 @@ can be pooled and two variants compared.
 compare prints each question that flipped, the paired counts and an exact two-sided sign
 test over the flips, so "B passed 2 more" can be told apart from noise. It exits 1 when a
 question that passed in A fails in B (a regression), 2 when there is nothing to compare
-(fewer than two runs, or an unknown run or label), 0 otherwise. A sensitivity question
+(fewer than two runs, an unknown run or label, or no shared question), 3 when runs.jsonl
+has a bad line, 0 otherwise. A sensitivity question
 whose gate is false counts as failed. Stdlib only.
 """
 import argparse
@@ -32,6 +33,12 @@ from collections import OrderedDict
 
 PASS = {"PASS", "PASS*"}
 EXCLUDED = {"SKIPPED", "VOID"}
+VERDICTS = {v.lower(): v for v in PASS | EXCLUDED | {"FAIL", "FAIL (gap)", "FAIL (dated)"}}
+
+
+def bad_line(msg):
+    print(msg, file=sys.stderr)
+    sys.exit(3)
 
 
 def default_path():
@@ -49,13 +56,18 @@ def load(path):
             try:
                 r = json.loads(line)
             except ValueError as e:
-                raise SystemExit(f"{path}:{n}: not JSON: {e}")
+                bad_line(f"{path}:{n}: not JSON: {e}")
             for k in ("run", "id", "verdict"):
                 if k not in r:
-                    raise SystemExit(f"{path}:{n}: missing {k!r}")
+                    bad_line(f"{path}:{n}: missing {k!r}")
             r.setdefault("label", r["run"])
+            # The scores.md cell may carry ", gate ✓"; the gate field holds that.
+            v = VERDICTS.get(" ".join(str(r["verdict"]).split(",")[0].split()).lower())
+            if v is None:
+                bad_line(f"{path}:{n}: verdict {r['verdict']!r} is not one of {', '.join(sorted(VERDICTS.values()))}")
+            r["verdict"] = v
             if (r["run"], r["id"]) in seen:
-                raise SystemExit(f"{path}:{n}: run {r['run']!r} already has {r['id']} (line {seen[r['run'], r['id']]}); "
+                bad_line(f"{path}:{n}: run {r['run']!r} already has {r['id']} (line {seen[r['run'], r['id']]}); "
                                  "give each run its own name")
             seen[r["run"], r["id"]] = n
             rows.append(r)
@@ -70,7 +82,7 @@ def runs_in_order(rows):
 
 
 def passed(r):
-    return r["verdict"].split(" ")[0] in PASS and r.get("gate") is not False
+    return r["verdict"] in PASS and r.get("gate") is not False
 
 
 def counted(r):
@@ -138,12 +150,15 @@ def cmd_compare(rows, a):
         return 2
     pa, pb = per_question(ra), per_question(rb)
     common = sorted(set(pa) & set(pb))
+    if not common:
+        print(f"{ka!r} and {kb!r} share no counted question", file=sys.stderr)
+        return 2
     cat = {r["id"]: r.get("category") or "-" for r in ra + rb}
     worse = [q for q in common if pb[q] < pa[q]]
     better = [q for q in common if pb[q] > pa[q]]
-    # Paired flips count questions whose majority verdict changed.
-    b = sum(1 for q in common if pa[q] >= 0.5 > pb[q])
-    c = sum(1 for q in common if pb[q] >= 0.5 > pa[q])
+    # Paired flips count questions whose majority verdict changed; a 50% pass rate is not a pass.
+    b = sum(1 for q in common if pa[q] > 0.5 >= pb[q])
+    c = sum(1 for q in common if pb[q] > 0.5 >= pa[q])
     print(f"A = {ka} ({len({r['run'] for r in ra})} run(s)), B = {kb} ({len({r['run'] for r in rb})} run(s)), "
           f"{len(common)} questions in both")
     print(f"pass rate  A {sum(pa[q] for q in common):.1f}/{len(common)}   B {sum(pb[q] for q in common):.1f}/{len(common)}")

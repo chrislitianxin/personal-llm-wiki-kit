@@ -547,7 +547,10 @@ Rules that prevent the mechanical failures that recur when an LLM maintains a wi
 1. **Validate before finishing any write operation** (ingest / distill / inbox / bootstrap /
    manual-edit). Run `python3 <WIKI_ROOT>/scripts/lint.py` and fix anything it reports — it checks
    that `../sources` links and `[[wikilinks]]` resolve, `status` / `relationship_tier` enums are
-   valid, and `index.md` covers every page. Exit 0 = clean. This is the close-out gate.
+   valid, `index.md` covers every page, pages have `slug:` (`repo:` on repo pages) and `updated:`,
+   no linked slug names two pages, and no page is empty. Exit 0 = clean. This is the close-out gate.
+   Two findings are the owner's, not yours: `people-not-allowlisted` (never add a handle to the
+   allowlist yourself) and `empty-page` on a page you did not write this run. Report them; don't fix.
 2. **Searching `sources/` — follow symlinks.** `sources/docs/` is a symlink to `<DOCS_ROOT>`.
    Use `grep -R` (capital R) or hit the target directly; **`grep -r` / bare `find` silently skip
    symlinked subtrees** and produce false "not found" results. **Better: if the optional QMD search

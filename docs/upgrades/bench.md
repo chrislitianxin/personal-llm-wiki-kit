@@ -33,13 +33,13 @@ Main and this branch, scored on the same final cases:
 
 The volatile holdout gain is one case (19 → 20 of 23). Its refreshed holdout happens to suit main, which scored 0.682 on the first holdout set.
 
-A full run takes about 2 seconds.
+A full run takes about 4 seconds on a laptop, most of it the lint suite.
 
 ## Bugs found
 
 - **Locator typing read the absolute path.** `classify()` matched type words against the whole path, so a home or docs root containing "bench", "results" or "test-runs" typed every doc as a benchmark or test result, and specs lost their place under the per-folder cap. Found because the fixture's temp folder starts with `bench-`.
 - **Lint false alarms.** Links written with `%20` (meeting-note titles have spaces) were reported broken.
-- **Volatile recall was never measured.** The regression test only checked that true sentences are not reported stale. On main, 7 of 16 stale dev sentences went unreported.
+- **Volatile recall was never measured.** The regression test only checked that true sentences are not reported stale. On main, 7 of 16 stale dev sentences in the first case set went unreported (13 of 22 in the final set).
 - **Gate false drops.** "pod output" (kubectl), "keeps dropping frames" and "Dana's team owns the impact analysis dashboard" were dropped as people text.
 
 ## What is still weak

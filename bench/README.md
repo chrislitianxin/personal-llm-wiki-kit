@@ -64,3 +64,4 @@ project in them is fictional.
 | 2026-12-20 | lint | empty pages, frontmatter (slug, updated, unclosed), duplicate slugs, people off the allowlist, %20 and `<...>` links | 1.000 | 0.938 |
 | 2026-12-20 | all | main re-scored on the final cases (gate, volatile, locate, lint dev/holdout) | 0.639 / 0.705 / 0.700 / 0.668 | 0.502 / 0.833 / 0.375 / 0.750 |
 | 2026-12-20 | gate, lint | name-possessive judgments; repo pages carry `repo:`; any allowlist id; lint crashes fail | 1.000, 1.000 | 0.921, 0.938 |
+| 2026-12-20 | gate, lint | narrow checked out, backfill, diagnosed, reorg; quiet/concerns/quality/missed only right after a name; revealed g064 to dev, 2 new blind cases; duplicate slugs only when linked | 1.000, 1.000 | 0.921, 0.938 |

@@ -72,7 +72,7 @@ def allowlisted_handles(root):
     if not os.path.isfile(p):
         return set()
     handles = set()
-    for line in read(p).splitlines():
+    for line in read(p).split("## Candidates")[0].splitlines():
         # Same line format as capture_sessions.ALLOWLIST_LINE: any id, or none, before the handle.
         m = re.match(r'^\s*[-*]\s+(?:(\S+)\s+)?([a-z][\w.@-]*)\s+"([^"]+)"', line)
         if m:
@@ -131,10 +131,7 @@ def main():
         for fn in (os.listdir(dd) if os.path.isdir(dd) else []):
             if fn.endswith(".md") and fn != "allowlist.md":
                 stems.setdefault(fn[:-3], []).append(f"wiki/{d}/{fn}")
-    for stem, paths in sorted(stems.items()):
-        if len(paths) > 1:
-            # [[stem]] cannot say which page it means.
-            issues.append(("duplicate-slug", paths[0], f"{stem} is also {', '.join(paths[1:])}"))
+    linked = set()
     wl = re.compile(r"\[\[([^\]|#]+)(?:[|#][^\]]*)?\]\]")
 
     for fp in md_files(root):
@@ -188,6 +185,7 @@ def main():
         scan = re.sub(r"`[^`\n]*`", "", scan)
         for m in wl.finditer(scan):
             slug = m.group(1).strip()
+            linked.add(slug)
             if slug not in valid_link:
                 issues.append(("dangling-wikilink", rel, slug))
 
@@ -246,6 +244,7 @@ def main():
         nscan = re.sub(r"`[^`\n]*`", "", nscan)
         for m in wl.finditer(nscan):
             slug = m.group(1).strip()
+            linked.add(slug)
             if slug not in valid_link:
                 issues.append(("dangling-wikilink", "now.md", slug))
         # relative markdown links resolve (now.md is at root → links are root-relative)
@@ -255,6 +254,11 @@ def main():
                 continue
             if not os.path.exists(os.path.normpath(os.path.join(root, tgt))):
                 issues.append(("broken-link", "now.md", tgt))
+
+    for stem, paths in sorted(stems.items()):
+        if len(paths) > 1 and stem in linked:
+            # A page links [[stem]], which cannot say which of these pages it means.
+            issues.append(("duplicate-slug", paths[0], f"{stem} is also {', '.join(paths[1:])}"))
 
     if args.json:
         print(json.dumps([{"kind": k, "file": f, "detail": d} for k, f, d in issues], indent=2))

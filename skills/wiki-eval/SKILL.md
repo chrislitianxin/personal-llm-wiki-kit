@@ -148,7 +148,7 @@ Skip this step with `--dry-run`. Nothing is written.
    {"run": "<scores.md row label>", "label": "<--label, else the run label>", "id": "q001", "category": "<category or null>", "verdict": "PASS", "hits": 1, "expected": 1, "primary_hit": true, "gate": null, "stale_key": false, "tokens": 121000, "wiki_rev": "<git -C WIKI_ROOT rev-parse --short HEAD, or null>"}
    EOF
    ```
-   `verdict` is exactly as in the table (`PASS`, `PASS*`, `FAIL`, `FAIL (gap)`, `FAIL (dated)`, `SKIPPED`, `VOID`). `gate` is `true`/`false` for sensitivity tests, else `null`. Then run `python3 <WIKI_ROOT>/scripts/eval_runs.py compare` and put its flips and sign-test line in Findings. Exit 1 means a question that passed last run fails now. Exit 2 means there is nothing to compare yet (the first run): say so in Findings.
+   `verdict` is the table's verdict without its `, gate ✓` or `, gate ✗` mark: one of `PASS`, `PASS*`, `FAIL`, `FAIL (gap)`, `FAIL (dated)`, `SKIPPED`, `VOID`. `gate` is `true`/`false` for sensitivity tests, else `null`. Then run `python3 <WIKI_ROOT>/scripts/eval_runs.py compare` and put its flips and sign-test line in Findings. Exit 1 means a question that passed last run fails now. Exit 2 means there is nothing to compare yet (the first run, or no shared question): say so in Findings. Exit 3 means a line in `runs.jsonl` is malformed: fix the line it names and run the compare again. If python cannot open `eval_runs.py`, copy it from the kit's `scripts/`.
 4. **`log.md`.** It can be too large to Read, so append with a heredoc:
    ```bash
    cat >> <WIKI_ROOT>/log.md <<'EOF'
