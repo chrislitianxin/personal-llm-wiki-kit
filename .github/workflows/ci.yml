@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04  # setup-python has no 3.9 build for newer images; the kit supports 3.9+
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
