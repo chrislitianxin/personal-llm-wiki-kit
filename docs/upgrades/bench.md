@@ -26,10 +26,10 @@ Main and this branch, scored on the same final cases:
 
 | Suite | Script | dev main → branch | holdout main → branch |
 |---|---|---|---|
-| gate | `capture_sessions.sensitive_match` | 0.639 → 1.000 | 0.502 → 0.921 |
+| gate | `capture_sessions.sensitive_match` | 0.647 → 1.000 | 0.534 → 0.921 |
 | volatile | `check_volatile.py` | 0.705 → 1.000 | 0.833 → 0.875 |
 | locate | `build_locators.py` | 0.700 → 1.000 | 0.375 → 0.875 |
-| lint | `lint.py` | 0.668 → 1.000 | 0.750 → 0.938 |
+| lint | `lint.py` | 0.644 → 1.000 | 0.750 → 0.938 |
 
 The volatile holdout gain is one case (19 → 20 of 23). Its refreshed holdout happens to suit main, which scored 0.682 on the first holdout set.
 
